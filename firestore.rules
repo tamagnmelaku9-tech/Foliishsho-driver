@@ -1,0 +1,325 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'tamagnmelaku9@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidPlate(plate) {
+      return plate is string && plate.size() >= 4 && plate.size() <= 20 && plate.matches('^[A-Z0-9\\-\\s]{4,18}$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // Validation Blueprint: Station
+    function isValidStation(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'brand', 'area', 'hours', 'is24h', 'isOpen',
+          'benzineStatus', 'waitingCount', 'nowServingToken', 'avgServiceMinutes',
+          'corridor', 'mapX', 'mapY'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'amharicName', 'brand', 'area', 'addressNote',
+          'plusCode', 'hours', 'is24h', 'isOpen', 'benzineStatus',
+          'waitingCount', 'nowServingToken', 'avgServiceMinutes',
+          'corridor', 'mapX', 'mapY', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.name, 140)
+        && isOptionalString(data, 'amharicName', 140)
+        && isNonEmptyString(data.brand, 60)
+        && isNonEmptyString(data.area, 80)
+        && isOptionalString(data, 'addressNote', 140)
+        && isOptionalString(data, 'plusCode', 24)
+        && isNonEmptyString(data.hours, 40)
+        && data.is24h is bool
+        && data.isOpen is bool
+        && data.benzineStatus in ['available', 'low', 'out']
+        && data.waitingCount is number && data.waitingCount >= 0 && data.waitingCount <= 1000
+        && data.nowServingToken is string && data.nowServingToken.size() <= 24
+        && data.avgServiceMinutes is number && data.avgServiceMinutes >= 1 && data.avgServiceMinutes <= 120
+        && data.corridor in ['north', 'central', 'university', 'south']
+        && data.mapX is number && data.mapX >= 0 && data.mapX <= 100
+        && data.mapY is number && data.mapY >= 0 && data.mapY <= 100
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validation Blueprint: DriverProfile
+    function isValidDriverProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'phone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'phone', 'email', 'preferredStationId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isNonEmptyString(data.fullName, 100)
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24 && data.phone.matches('^[0-9+\\-\\s]{7,20}$')
+        && isOptionalString(data, 'email', 120)
+        && isOptionalString(data, 'preferredStationId', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Vehicle
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'plateNumber', 'label', 'vehicleType', 'isDefault', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'plateNumber', 'label', 'vehicleType', 'isDefault', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidPlate(data.plateNumber)
+        && isNonEmptyString(data.label, 60)
+        && data.vehicleType in ['sedan', 'suv', 'bajaj', 'minibus', 'pickup', 'motorcycle']
+        && data.isDefault is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: QueueTicket
+    function isValidQueueTicket(data) {
+      return data.keys().hasAll([
+          'id', 'tokenCode', 'driverUid', 'driverName', 'plateNumber',
+          'stationId', 'stationName', 'dateKey', 'position',
+          'estimatedWaitMinutes', 'requestedLiters', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tokenCode', 'driverUid', 'driverName', 'plateNumber',
+          'stationId', 'stationName', 'stationPlusCode', 'dateKey', 'position',
+          'estimatedWaitMinutes', 'requestedLiters', 'status',
+          'createdAt', 'updatedAt', 'checkedInAt', 'cancelledAt', 'completedAt'
+        ])
+        && isValidId(data.id)
+        && data.tokenCode is string && data.tokenCode.size() >= 3 && data.tokenCode.size() <= 20 && data.tokenCode.matches('^[A-Z0-9\\-]{3,16}$')
+        && isValidId(data.driverUid)
+        && isNonEmptyString(data.driverName, 100)
+        && isValidPlate(data.plateNumber)
+        && isValidId(data.stationId)
+        && isNonEmptyString(data.stationName, 140)
+        && isOptionalString(data, 'stationPlusCode', 24)
+        && isValidDateKey(data.dateKey)
+        && data.position is number && data.position >= 1 && data.position <= 500
+        && data.estimatedWaitMinutes is number && data.estimatedWaitMinutes >= 0 && data.estimatedWaitMinutes <= 600
+        && data.requestedLiters is number && data.requestedLiters >= 1 && data.requestedLiters <= 120
+        && data.status in ['queued', 'called', 'checked_in', 'refueling', 'completed', 'cancelled', 'no_show']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('checkedInAt' in data) || data.checkedInAt is timestamp)
+        && (!('cancelledAt' in data) || data.cancelledAt is timestamp)
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    // Validation Blueprint: DailyQuota
+    function isValidDailyQuota(data) {
+      return data.keys().hasAll(['id', 'dateKey', 'driverUid', 'plateNumber', 'usedCount', 'locked', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'dateKey', 'driverUid', 'plateNumber', 'usedCount', 'locked',
+          'stationId', 'stationName', 'overrideNote', 'completedAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidDateKey(data.dateKey)
+        && isValidId(data.driverUid)
+        && isValidPlate(data.plateNumber)
+        && data.usedCount is number && data.usedCount >= 0 && data.usedCount <= 1
+        && data.locked is bool
+        && isOptionalString(data, 'stationId', 64)
+        && isOptionalString(data, 'stationName', 140)
+        && isOptionalString(data, 'overrideNote', 240)
+        && (!('completedAt' in data) || data.completedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: RefillLog
+    function isValidRefillLog(data) {
+      return data.keys().hasAll([
+          'id', 'driverUid', 'plateNumber', 'stationId', 'stationName',
+          'tokenCode', 'liters', 'dateKey', 'completedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'driverUid', 'plateNumber', 'stationId', 'stationName',
+          'tokenCode', 'liters', 'dateKey', 'completedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.driverUid)
+        && isValidPlate(data.plateNumber)
+        && isValidId(data.stationId)
+        && isNonEmptyString(data.stationName, 140)
+        && isNonEmptyString(data.tokenCode, 20)
+        && data.liters is number && data.liters >= 1 && data.liters <= 120
+        && isValidDateKey(data.dateKey)
+        && data.completedAt is timestamp;
+    }
+
+    // Admins / Coordinators roster (managed server-side / console only)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Public Hawassa Fuel Stations catalog (drivers read; coordinators manage)
+    match /stations/{stationId} {
+      allow get: if isValidId(stationId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(stationId) && isValidStation(incoming()) && incoming().id == stationId;
+      allow update: if isAdmin() && isValidId(stationId) && isValidStation(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(stationId);
+    }
+
+    // Private Driver Profiles (PII strictly isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidDriverProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidDriverProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email', 'preferredStationId', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Registered vehicles subcollection
+      match /vehicles/{vehicleId} {
+        allow get: if isValidId(userId) && isValidId(vehicleId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(vehicleId)
+          && isOwner(userId)
+          && isValidVehicle(incoming())
+          && incoming().id == vehicleId
+          && incoming().ownerUid == userId
+          && incoming().createdAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(vehicleId)
+          && isOwner(userId)
+          && isValidVehicle(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['plateNumber', 'label', 'vehicleType', 'isDefault']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(vehicleId) && isOwner(userId);
+      }
+    }
+
+    // Digital Queue Tickets (strict 1-refill-per-day quota enforced via dailyQuotas lookup)
+    match /queueTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (
+        (isSignedIn() && existing().driverUid == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.driverUid == request.auth.uid) || isAdmin();
+      allow create: if isVerified()
+        && isValidId(ticketId)
+        && isValidQueueTicket(incoming())
+        && incoming().id == ticketId
+        && incoming().driverUid == request.auth.uid
+        && incoming().status == 'queued'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !('checkedInAt' in incoming())
+        && !('cancelledAt' in incoming())
+        && !('completedAt' in incoming())
+        && exists(/databases/$(database)/documents/stations/$(incoming().stationId))
+        && get(/databases/$(database)/documents/stations/$(incoming().stationId)).data.isOpen == true
+        && get(/databases/$(database)/documents/stations/$(incoming().stationId)).data.benzineStatus != 'out'
+        && (
+          !exists(/databases/$(database)/documents/dailyQuotas/$(incoming().dateKey + '_' + request.auth.uid))
+          || get(/databases/$(database)/documents/dailyQuotas/$(incoming().dateKey + '_' + request.auth.uid)).data.locked == false
+        );
+      allow update: if isValidId(ticketId) && isValidQueueTicket(incoming()) && (
+        isAdmin() || (
+          isVerified()
+          && existing().driverUid == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().driverUid == existing().driverUid
+          && incoming().stationId == existing().stationId
+          && incoming().plateNumber == existing().plateNumber
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status in ['queued', 'called', 'checked_in']
+          && (
+            (
+              existing().status in ['queued', 'called']
+              && incoming().status == 'checked_in'
+              && incoming().checkedInAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkedInAt', 'updatedAt'])
+            ) || (
+              incoming().status == 'cancelled'
+              && incoming().cancelledAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelledAt', 'updatedAt'])
+            )
+          )
+        )
+      );
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // Daily Quota Locks (strictly coordinator/admin written, driver reads own)
+    match /dailyQuotas/{quotaId} {
+      allow get: if isValidId(quotaId) && (
+        (isSignedIn() && existing().driverUid == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.driverUid == request.auth.uid) || isAdmin();
+      allow create, update: if isAdmin() && isValidId(quotaId) && isValidDailyQuota(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(quotaId);
+    }
+
+    // Refill Logs (immutable history; coordinator/admin writes, driver reads own)
+    match /refillLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        (isSignedIn() && existing().driverUid == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.driverUid == request.auth.uid) || isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidRefillLog(incoming()) && incoming().completedAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(logId);
+    }
+  }
+}

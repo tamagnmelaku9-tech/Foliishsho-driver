@@ -1,0 +1,416 @@
+{
+  "entities": {
+    "Station": {
+      "title": "Station",
+      "description": "Active Hawassa fuel station record visible to drivers and managed by coordinators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Slug identifier for the station.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Official station display name.",
+          "maxLength": 140
+        },
+        "amharicName": {
+          "type": "string",
+          "description": "Optional Amharic station name.",
+          "maxLength": 140
+        },
+        "brand": {
+          "type": "string",
+          "description": "Fuel brand operator name.",
+          "maxLength": 60
+        },
+        "area": {
+          "type": "string",
+          "description": "Hawassa neighborhood or corridor.",
+          "maxLength": 80
+        },
+        "addressNote": {
+          "type": "string",
+          "description": "Landmark or directions note.",
+          "maxLength": 140
+        },
+        "plusCode": {
+          "type": "string",
+          "description": "Open Location Code / Plus Code.",
+          "maxLength": 24
+        },
+        "hours": {
+          "type": "string",
+          "description": "Operating hours description.",
+          "maxLength": 40
+        },
+        "is24h": {
+          "type": "boolean",
+          "description": "Whether the station runs 24 hours."
+        },
+        "isOpen": {
+          "type": "boolean",
+          "description": "Current open/closed operational flag."
+        },
+        "benzineStatus": {
+          "type": "string",
+          "enum": ["available", "low", "out"],
+          "description": "Live benzine stock status."
+        },
+        "waitingCount": {
+          "type": "number",
+          "description": "Number of drivers currently waiting in queue."
+        },
+        "nowServingToken": {
+          "type": "string",
+          "description": "Token code currently being served.",
+          "maxLength": 24
+        },
+        "avgServiceMinutes": {
+          "type": "number",
+          "description": "Average service minutes per vehicle."
+        },
+        "corridor": {
+          "type": "string",
+          "enum": ["north", "central", "university", "south"],
+          "description": "Hawassa corridor group for schematic map filtering."
+        },
+        "mapX": {
+          "type": "number",
+          "description": "Normalized X coordinate (0-100) on the Hawassa schematic map."
+        },
+        "mapY": {
+          "type": "number",
+          "description": "Normalized Y coordinate (0-100) on the Hawassa schematic map."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server or ISO timestamp of last status update."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "brand",
+        "area",
+        "hours",
+        "is24h",
+        "isOpen",
+        "benzineStatus",
+        "waitingCount",
+        "nowServingToken",
+        "avgServiceMinutes",
+        "corridor",
+        "mapX",
+        "mapY"
+      ]
+    },
+    "DriverProfile": {
+      "title": "DriverProfile",
+      "description": "Private authenticated driver profile containing PII isolated per owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s]{7,20}$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "preferredStationId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "phone", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Registered vehicle belonging to a driver.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plateNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-\\s]{4,18}$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["sedan", "suv", "bajaj", "minibus", "pickup", "motorcycle"]
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "plateNumber", "label", "vehicleType", "isDefault", "createdAt"]
+    },
+    "QueueTicket": {
+      "title": "QueueTicket",
+      "description": "Digital queue token issued to a driver for a specific station and EAT day.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tokenCode": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]{3,16}$"
+        },
+        "driverUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "driverName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "plateNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-\\s]{4,18}$"
+        },
+        "stationId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stationName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "stationPlusCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "position": {
+          "type": "number",
+          "description": "Queue position number at join time."
+        },
+        "estimatedWaitMinutes": {
+          "type": "number"
+        },
+        "requestedLiters": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "called", "checked_in", "refueling", "completed", "cancelled", "no_show"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "checkedInAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "cancelledAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tokenCode",
+        "driverUid",
+        "driverName",
+        "plateNumber",
+        "stationId",
+        "stationName",
+        "dateKey",
+        "position",
+        "estimatedWaitMinutes",
+        "requestedLiters",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyQuota": {
+      "title": "DailyQuota",
+      "description": "Strict 1-refill-per-driver-per-day EAT quota lock record managed by coordinators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "driverUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plateNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-\\s]{4,18}$"
+        },
+        "usedCount": {
+          "type": "number"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "stationId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "stationName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "overrideNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "dateKey", "driverUid", "plateNumber", "usedCount", "locked", "updatedAt"]
+    },
+    "RefillLog": {
+      "title": "RefillLog",
+      "description": "Immutable completed benzine refill log record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "driverUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plateNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-\\s]{4,18}$"
+        },
+        "stationId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stationName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "tokenCode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "liters": {
+          "type": "number"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "driverUid", "plateNumber", "stationId", "stationName", "tokenCode", "liters", "dateKey", "completedAt"]
+    }
+  },
+  "firestore": {
+    "/stations/{stationId}": {
+      "schema": { "$ref": "#/entities/Station" },
+      "description": "Active Hawassa fuel stations directory with live benzine and queue counts."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/DriverProfile" },
+      "description": "Private driver profile and contact information."
+    },
+    "/users/{userId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Vehicles registered to a driver."
+    },
+    "/queueTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/QueueTicket" },
+      "description": "Driver digital queue tokens synced in real time."
+    },
+    "/dailyQuotas/{quotaId}": {
+      "schema": { "$ref": "#/entities/DailyQuota" },
+      "description": "Daily EAT 1-refill quota lock ledger per driver and vehicle plate."
+    },
+    "/refillLogs/{logId}": {
+      "schema": { "$ref": "#/entities/RefillLog" },
+      "description": "Completed refill log history."
+    }
+  }
+}

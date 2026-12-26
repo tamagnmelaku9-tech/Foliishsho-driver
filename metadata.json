@@ -1,0 +1,6 @@
+{
+  "name": "ፋውሌሾ — Fawlesho",
+  "description": "Real-time fuel station queue and daily refill quota app for Hawassa, Ethiopia drivers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
