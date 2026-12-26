@@ -25,12 +25,14 @@ interface ProfileViewProps {
   selectedVehicleId: string;
   quotas: DailyQuotaRecord[];
   isSignedIn: boolean;
+  isGoogleUser?: boolean;
   authEmail?: string | null;
   emailVerified?: boolean;
   authBusy: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
   onResendVerification?: () => void;
+  onRefreshAuth?: () => void;
   onSelectVehicleId: (id: string) => void;
   onUpdateProfile: (fullName: string, phone: string) => Promise<void>;
   onAddVehicle: (plateNumber: string, label: string, vehicleType: VehicleType) => Promise<void>;
@@ -43,12 +45,14 @@ export function ProfileView({
   selectedVehicleId,
   quotas,
   isSignedIn,
+  isGoogleUser = false,
   authEmail,
   emailVerified = true,
   authBusy,
   onSignIn,
   onSignOut,
   onResendVerification,
+  onRefreshAuth,
   onSelectVehicleId,
   onUpdateProfile,
   onAddVehicle,
@@ -118,9 +122,20 @@ export function ProfileView({
       setPlate('');
       setLabel('');
     } catch (err) {
-      setVehicleError(
-        err instanceof Error ? err.message : t('Unable to save vehicle.', 'ተሽከርካሪውን ማስቀመጥ አልተቻለም።'),
-      );
+      const raw = err instanceof Error ? err.message : '';
+      let msg = raw || t('Unable to save vehicle.', 'ተሽከርካሪውን ማስቀመጥ አልተቻለም።');
+      if (raw.includes('Missing or insufficient permissions') || raw.includes('permission-denied')) {
+        msg = isGoogleUser
+          ? t(
+              'Cloud permission blocked saving this vehicle. Please sign out and sign back in with Google, then try again.',
+              'ተሽከርካሪውን በክላውድ ማስቀመጥ አልተቻለም። እባክዎ ወጥተው በGoogle እንደገና ይግቡ።',
+            )
+          : t(
+              'Verify your email address first to save vehicles across devices.',
+              'ተሽከርካሪዎችን በስልኮች መካከል ለማስቀመጥ በመጀመሪያ ኢሜይልዎን ያረጋግጡ።',
+            );
+      }
+      setVehicleError(msg);
     } finally {
       setAddingVehicle(false);
     }
@@ -209,24 +224,36 @@ export function ProfileView({
                   'አሁን በዚህ ስልክ ላይ ብቻ እየተቀመጠ ነው። በGoogle ወይም በኢሜይል በመግባት የተራ ቶከኖችዎን በቀጥታ ያመሳስሉ።',
                 )}
           </p>
-          {isSignedIn && !emailVerified ? (
+          {isSignedIn && !emailVerified && !isGoogleUser ? (
             <div className="rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-3.5 space-y-3">
               <p className="text-xs text-[#FCD34D] leading-relaxed">
                 {t(
-                  'Verify your email address to enable cloud saves. Check your inbox (and spam folder) for the confirmation link, then sign back in or refresh.',
+                  'Verify your email address to enable cloud saves. Check your inbox (and spam folder) for the confirmation link, then tap refresh.',
                   'የክላውድ ማስቀመጫን ለማንቃት ኢሜይልዎን ያረጋግጡ። የማረጋገጫ ሊንኩን በኢሜይልዎ (ወይም ስፓም) ውስጥ ይመልከቱ።',
                 )}
               </p>
-              {onResendVerification ? (
-                <button
-                  type="button"
-                  onClick={onResendVerification}
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-[#111E19] border border-[#F59E0B]/50 text-xs font-semibold text-[#FCD34D] hover:bg-[#F59E0B]/15 transition-colors cursor-pointer"
-                >
-                  <MailCheck className="w-4 h-4" aria-hidden="true" />
-                  {t('Resend verification email', 'የማረጋገጫ ኢሜይል እንደገና ላክ')}
-                </button>
-              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {onResendVerification ? (
+                  <button
+                    type="button"
+                    onClick={onResendVerification}
+                    className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl bg-[#111E19] border border-[#F59E0B]/50 text-xs font-semibold text-[#FCD34D] hover:bg-[#F59E0B]/15 transition-colors cursor-pointer"
+                  >
+                    <MailCheck className="w-4 h-4" aria-hidden="true" />
+                    {t('Resend verification email', 'የማረጋገጫ ኢሜይል እንደገና ላክ')}
+                  </button>
+                ) : null}
+                {onRefreshAuth ? (
+                  <button
+                    type="button"
+                    onClick={onRefreshAuth}
+                    className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl bg-[#10B981] text-[#041A12] text-xs font-semibold hover:bg-[#22C55E] transition-colors cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                    {t("I've verified — refresh", 'አረጋግጫለሁ — አድስ')}
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {isSignedIn ? (

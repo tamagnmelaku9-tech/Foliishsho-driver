@@ -24,7 +24,10 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || request.auth.token.firebase.sign_in_provider == 'google.com'
+      );
     }
 
     function isOwner(userId) {
@@ -32,8 +35,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerified() && (
-        request.auth.token.email == 'tamagnmelaku9@gmail.com'
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'tamagnmelaku9@gmail.com')
         || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }

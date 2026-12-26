@@ -21,6 +21,7 @@ import {
   handleFirestoreError,
   logFirestoreWarning,
   OperationType,
+  refreshCurrentUser,
   resendVerificationEmail,
   signOutDriver,
   timestampToIso,
@@ -72,7 +73,6 @@ import { ProfileView } from './components/ProfileView';
 import { AuthModal } from './components/AuthModal';
 
 const LOCAL_STORAGE_KEY = 'fawlesho_shared_state_v2';
-const SEEDED_FLAG_KEY = 'fawlesho_stations_seeded_v1';
 const SYNC_CHANNEL_NAME = 'fawlesho_sync_v1';
 
 interface LocalSnapshot {
@@ -129,9 +129,11 @@ export default function App() {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const skipBroadcastRef = useRef(false);
   const notified10MinRef = useRef<Set<string>>(new Set());
+  const seedAttemptedRef = useRef(false);
 
   const [fbReady, setFbReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authVersion, setAuthVersion] = useState(0);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -166,8 +168,13 @@ export default function App() {
 
   const [now, setNow] = useState<Date>(() => new Date());
 
+  const isGoogleUser = Boolean(
+    user?.providerData?.some((p) => p.providerId === 'google.com'),
+  );
   const isAdminUser = Boolean(
-    user && user.emailVerified && user.email === ADMIN_EMAIL,
+    user &&
+      user.emailVerified &&
+      user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
   );
 
   // Refresh every 15s for wait-time / 10-minute alert checks & relative timestamps
@@ -286,11 +293,8 @@ export default function App() {
         q,
         (snapshot) => {
           if (snapshot.empty) {
-            if (
-              isAdminUser &&
-              window.localStorage.getItem(SEEDED_FLAG_KEY) !== '1'
-            ) {
-              window.localStorage.setItem(SEEDED_FLAG_KEY, '1');
+            if (isAdminUser && !seedAttemptedRef.current) {
+              seedAttemptedRef.current = true;
               const batch = fs.writeBatch(db);
               HAWASSA_STATIONS.forEach((st) => {
                 const ref = fs.doc(db, 'stations', st.id);
@@ -316,7 +320,7 @@ export default function App() {
                 });
               });
               batch.commit().catch((err) => {
-                window.localStorage.removeItem(SEEDED_FLAG_KEY);
+                seedAttemptedRef.current = false;
                 console.warn('Station seed skipped:', err);
               });
             }
@@ -542,7 +546,7 @@ export default function App() {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [fbReady, user, isAdminUser]);
+  }, [fbReady, user, authVersion, isAdminUser]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -775,9 +779,29 @@ export default function App() {
     setAuthBusy(true);
     try {
       await resendVerificationEmail();
-      showToast('Verification email sent. Check your inbox.');
+      showToast(t('Verification email sent. Check your inbox.', 'የማረጋገጫ ኢሜይል ተልኳል።'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to send verification email.');
+      showToast(err instanceof Error ? err.message : t('Unable to send verification email.', 'ኢሜይል መላክ አልተቻለም።'));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRefreshAuth = async () => {
+    setAuthBusy(true);
+    try {
+      const refreshed = await refreshCurrentUser();
+      if (refreshed) {
+        setUser(refreshed);
+        setAuthVersion((v) => v + 1);
+        if (refreshed.emailVerified) {
+          showToast(t('Email verified! Cloud sync is active.', 'ኢሜይልዎ ተረጋግጧል! ክላውድ ማመሳሰል በርቷል።'));
+        } else {
+          showToast(t('Not verified yet. Open the link in your email inbox.', 'ገና አልተረጋገጠም። በኢሜይልዎ ውስጥ ያለውን ሊንክ ይክፈቱ።'));
+        }
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('Unable to refresh account.', 'መለያውን ማደስ አልተቻለም።'));
     } finally {
       setAuthBusy(false);
     }
@@ -962,25 +986,38 @@ export default function App() {
       const { db, fs } = bundle;
       try {
         const ref = fs.doc(db, 'users', user.uid);
-        await fs.setDoc(
-          ref,
-          {
+        const existingSnap = await fs.getDoc(ref);
+        if (existingSnap.exists()) {
+          await fs.updateDoc(ref, {
+            fullName,
+            phone,
+            ...(user.email ? { email: user.email } : {}),
+            updatedAt: fs.serverTimestamp(),
+          });
+        } else {
+          await fs.setDoc(ref, {
             uid: user.uid,
             fullName,
             phone,
             ...(user.email ? { email: user.email } : {}),
             createdAt: fs.serverTimestamp(),
             updatedAt: fs.serverTimestamp(),
-          },
-          { merge: true },
-        );
+          });
+        }
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+        logFirestoreWarning(err, OperationType.WRITE, `users/${user.uid}`);
+        showToast(
+          t(
+            'Could not save profile to cloud right now. Please sign out and sign in again.',
+            'መገለጫውን በክላውድ ማስቀመጥ አልተቻለም። እባክዎ እንደገና ይግቡ።',
+          ),
+        );
+        return;
       }
     } else {
       setProfile((prev) => ({ ...prev, fullName, phone, updatedAt: nowIso }));
     }
-    showToast('Driver details updated.');
+    showToast(t('Driver details updated.', 'የሾፌር መረጃ ተሻሽሏል።'));
   };
 
   const handleAddVehicle = async (
@@ -1087,7 +1124,13 @@ export default function App() {
         { merge: true },
       );
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `stations/${next.id}`);
+      logFirestoreWarning(err, OperationType.UPDATE, `stations/${next.id}`);
+      showToast(
+        t(
+          'Could not sync station change to cloud. Check your coordinator account and connection.',
+          'የማደያውን ለውጥ ወደ ክላውድ ማመሳሰል አልተቻለም። የአስተባባሪ መለያዎን እና ኢንተርኔትዎን ያረጋግጡ።',
+        ),
+      );
     }
   };
 
@@ -1394,7 +1437,33 @@ export default function App() {
           authBusy={authBusy}
         />
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-14">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-14 space-y-5">
+          {!isAdminUser ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 text-xs text-[#FCD34D]"
+            >
+              <p className="leading-relaxed">
+                {user
+                  ? t(
+                      'This account is viewing local preview data. Sign in with the coordinator account to sync changes across all devices.',
+                      'ይህ መለያ በአካባቢያዊ እይታ ላይ ነው። ለውጦችን ለሁሉም ስልኮች ለማመሳሰል በአስተባባሪ መለያ ይግቡ።',
+                    )
+                  : t(
+                      'Sign in with the coordinator account so station updates, announcements, and queue changes sync across all devices in real time.',
+                      'የማደያ ለውጦች እና ማስታወቂያዎች ለሁሉም ስልኮች በቀጥታ እንዲደርሱ በአስተባባሪ መለያ ይግቡ።',
+                    )}
+              </p>
+              <button
+                type="button"
+                onClick={handleSignIn}
+                className="min-h-[38px] px-4 rounded-xl bg-[#F59E0B] text-[#0B1411] font-semibold hover:bg-[#FBBF24] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {t('Sign In', 'ግባ')}
+              </button>
+            </div>
+          ) : null}
+
           <CoordinatorView
             activeTab={coordinatorTab}
             onSelectTab={setCoordinatorTab}
@@ -1822,12 +1891,14 @@ export default function App() {
             selectedVehicleId={selectedVehicleId}
             quotas={quotas}
             isSignedIn={Boolean(user)}
+            isGoogleUser={isGoogleUser}
             emailVerified={user?.emailVerified ?? false}
             authEmail={user?.email}
             authBusy={authBusy}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
             onResendVerification={handleResendVerification}
+            onRefreshAuth={handleRefreshAuth}
             onSelectVehicleId={setSelectedVehicleId}
             onUpdateProfile={handleUpdateProfile}
             onAddVehicle={handleAddVehicle}

@@ -76,6 +76,8 @@ export function loadFirebaseClient(): Promise<FirebaseClientBundle | null> {
       const db = fs.getFirestore(app, firebaseConfig.firestoreDatabaseId);
       const auth = fbAuth.getAuth(app);
       const googleProvider = new fbAuth.GoogleAuthProvider();
+      googleProvider.addScope('email');
+      googleProvider.addScope('profile');
       googleProvider.setCustomParameters({ prompt: 'select_account' });
 
       // Non-blocking connectivity check with 4s timeout
@@ -296,6 +298,14 @@ export async function resendVerificationEmail(): Promise<void> {
     throw new Error('Sign in first to resend your verification email.');
   }
   await bundle.fbAuth.sendEmailVerification(bundle.auth.currentUser);
+}
+
+export async function refreshCurrentUser(): Promise<User | null> {
+  const bundle = cachedBundle ?? (await loadFirebaseClient());
+  if (!bundle || !bundle.auth.currentUser) return null;
+  await bundle.auth.currentUser.reload();
+  await bundle.auth.currentUser.getIdToken(true);
+  return bundle.auth.currentUser;
 }
 
 export async function signOutDriver(): Promise<void> {
