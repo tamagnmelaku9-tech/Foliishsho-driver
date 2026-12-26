@@ -1,5 +1,5 @@
 import type { DailyQuotaRecord, DriverVehicle } from '../types';
-import { Lock, ShieldCheck } from 'lucide-react';
+import { Car, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
 import { getVehicleTypeLabel, useLanguage } from '../lib/i18n';
 
 interface QuotaBannerProps {
@@ -19,60 +19,69 @@ export function QuotaBanner({
   return (
     <section
       aria-label={t('Daily benzine refill quota', 'የቀን ቤንዚን ኮታ')}
-      className="bg-[#172922] border border-[#243E34] rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5"
+      className={`rounded-3xl p-4 sm:p-5 border transition-colors ${
+        isLocked
+          ? 'bg-[#2A2213] border-[#F59E0B]/40'
+          : 'bg-[#14261E] border-[#243E34]'
+      }`}
     >
-      <div className="space-y-2 min-w-0">
-        <div className="flex items-center gap-2.5 text-sm font-medium">
+      <div className="flex items-center gap-3.5">
+        <div
+          className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+            isLocked
+              ? 'bg-[#F59E0B]/20 text-[#F59E0B]'
+              : 'bg-[#10B981]/20 text-[#10B981]'
+          }`}
+        >
           {isLocked ? (
-            <Lock className="w-4 h-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
+            <Lock className="w-6 h-6" aria-hidden="true" />
           ) : (
-            <ShieldCheck className="w-4 h-4 text-[#10B981] shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
           )}
-          <span className={isLocked ? 'text-[#F59E0B]' : 'text-[#10B981]'}>
-            {isLocked
-              ? t('0/1 Remaining Today (Locked)', '0/1 ቀሪ ለዛሬ (ተቆልፏል)')
-              : t('1/1 Remaining Today', '1/1 ቀሪ ለዛሬ')}
-          </span>
         </div>
 
-        <p className="text-sm text-[#A6BEB4] leading-relaxed">
-          {isLocked
-            ? t(
-                `Completed at ${quota?.stationName || 'a Hawassa station'}. Duplicate same-day queue reservations are blocked until the next day unless a station coordinator overrides the lock.`,
-                `በ${quota?.stationName || 'ሀዋሳ ማደያ'} ተሞልቷል። የማደያው አስተባባሪ ካልከፈተው በስተቀር በተመሳሳይ ቀን ድጋሚ ተራ መያዝ አይቻልም።`,
-              )
-            : t(
-                'Strict limit of 1 benzine refill per driver per day. Your selected plate is eligible to reserve a queue token at any open station.',
-                'በቀን ለአንድ አሽከርካሪ 1 ጊዜ ቤንዚን ብቻ ይፈቀዳል። የተመረጠው ሰሌዳ በማንኛውም ክፍት ማደያ ተራ መያዝ ይችላል።',
-              )}
-        </p>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#769186] pt-0.5">
-          <span className="font-mono text-[#F1F7F4] tabular-nums">
-            {vehicle ? vehicle.plateNumber : t('No plate set', 'ሰሌዳ አልተመዘገበም')}
-          </span>
-          {vehicle ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>
-                {vehicle.label} ({getVehicleTypeLabel(vehicle.vehicleType, lang)})
-              </span>
-            </>
-          ) : null}
-          {onManageVehicles ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={onManageVehicles}
-                className="text-[#10B981] hover:text-[#22C55E] underline-offset-4 hover:underline cursor-pointer"
-              >
-                {t('Switch vehicle', 'ተሽከርካሪ ቀይር')}
-              </button>
-            </>
-          ) : null}
+        <div className="min-w-0 flex-1">
+          <p
+            className={`text-base font-bold leading-tight ${
+              isLocked ? 'text-[#FCD34D]' : 'text-[#F1F7F4]'
+            }`}
+          >
+            {isLocked
+              ? t('Refill done today', 'ዛሬ ሞልተዋል')
+              : t('Ready for 1 refill today', 'ዛሬ 1 ጊዜ መሙላት ይችላሉ')}
+          </p>
+          <p className="text-xs text-[#A6BEB4] mt-0.5 truncate">
+            {isLocked
+              ? t(
+                  `Done at ${quota?.stationName || 'a station'}`,
+                  `በ${quota?.stationName || 'ማደያ'} ተሞልቷል`,
+                )
+              : t('1 refill per day for this car', 'በቀን 1 ጊዜ ብቻ ለዚህ መኪና')}
+          </p>
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={onManageVehicles}
+        className="mt-3.5 w-full min-h-[48px] px-4 rounded-2xl bg-[#0B1411]/70 border border-[#243E34] active:scale-[0.99] transition-transform flex items-center justify-between gap-3 cursor-pointer"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Car className="w-4 h-4 text-[#10B981] shrink-0" aria-hidden="true" />
+          <span className="font-mono text-sm font-semibold text-[#F1F7F4] tabular-nums whitespace-nowrap">
+            {vehicle ? vehicle.plateNumber : t('Add car', 'መኪና ጨምር')}
+          </span>
+          {vehicle ? (
+            <span className="text-xs text-[#769186] truncate">
+              · {getVehicleTypeLabel(vehicle.vehicleType, lang)}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-1 text-xs font-medium text-[#10B981] shrink-0">
+          <span>{t('Change', 'ቀይር')}</span>
+          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+        </div>
+      </button>
     </section>
   );
 }

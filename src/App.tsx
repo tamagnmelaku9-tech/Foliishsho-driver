@@ -4,8 +4,8 @@ import {
   BellRing,
   Car,
   ChevronRight,
-  Clock,
-  MapPin,
+  Fuel,
+  Map as MapIcon,
   Search,
   Ticket,
   X,
@@ -27,10 +27,7 @@ import {
   timestampToIso,
   type FirebaseClientBundle,
 } from './lib/firebase';
-import {
-  formatRelativeMinutes,
-  getEatDateKey,
-} from './lib/eatTime';
+import { getEatDateKey } from './lib/eatTime';
 import {
   createSampleDailyQuotas,
   createSamplePastTickets,
@@ -165,6 +162,7 @@ export default function App() {
   const [stationSort, setStationSort] = useState<StationSort>('wait');
   const [selectedCorridor, setSelectedCorridor] = useState<StationCorridor | 'all'>('all');
   const [activeStationId, setActiveStationId] = useState<string | null>(null);
+  const [showMap, setShowMap] = useState(false);
 
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -1569,169 +1567,159 @@ export default function App() {
         ) : null}
 
         {activeTab === 'stations' ? (
-          <>
-            <section className="relative rounded-2xl overflow-hidden border border-[#243E34] bg-[#111E19]">
-              <img
-                src="/src/assets/images/hero_hawassa_station_1798283117573.jpg"
-                alt="Fuel service station in Hawassa, Ethiopia at twilight"
-                referrerPolicy="no-referrer"
-                className="w-full h-[210px] md:h-[240px] object-cover object-center opacity-75"
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0B1411]/95 via-[#0B1411]/72 to-[#0B1411]/25" />
-              <div className="absolute inset-0 p-6 md:p-8 flex flex-col justify-end md:justify-center max-w-2xl space-y-3">
-                <p className="text-xs font-medium text-[#10B981]">
-                  {t('Hawassa Driver Portal', 'የሀዋሳ አሽከርካሪ ገጽ')}
-                </p>
-                <h1 className="text-2xl md:text-4xl font-bold text-[#F1F7F4] leading-tight tracking-tight">
-                  {t(
-                    'Check live fuel queues across Hawassa before you drive.',
-                    'ከመንዳትዎ በፊት የሀዋሳን የነዳጅ ተራ ይመልከቱ።',
-                  )}
-                </h1>
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  {activeTicket ? (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('token')}
-                      className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] transition-colors cursor-pointer"
-                    >
-                      <Ticket className="w-4 h-4" aria-hidden="true" />
-                      {t(
-                        `Open Token #${activeTicket.tokenCode}`,
-                        `ቶከን #${activeTicket.tokenCode} ክፈት`,
-                      )}
-                    </button>
-                  ) : shortestWaitStation ? (
-                    <button
-                      type="button"
-                      onClick={() => setActiveStationId(shortestWaitStation.id)}
-                      className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] transition-colors cursor-pointer"
-                    >
-                      {t(
-                        `Shortest Wait · ${shortestWaitStation.waitingCount} ahead`,
-                        `አጭር ተራ · ${shortestWaitStation.waitingCount} ቀድመው`,
-                      )}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            </section>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">
-                  {t('Active Stations Open', 'ክፍት ማደያዎች')}
-                </p>
-                <p className="text-2xl md:text-3xl font-semibold text-[#F1F7F4] tabular-nums mt-1">
-                  {openCount}
-                  <span className="text-sm font-normal text-[#769186]"> / 15</span>
-                </p>
-              </div>
-              <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">{t('Benzine Ready', 'ቤንዚን ዝግጁ')}</p>
-                <p className="text-2xl md:text-3xl font-semibold text-[#10B981] tabular-nums mt-1">
-                  {benzineReadyCount}
-                </p>
-              </div>
-              <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">{t('Open 24 Hours', '24 ሰዓት ክፍት')}</p>
-                <p className="text-2xl md:text-3xl font-semibold text-[#F1F7F4] tabular-nums mt-1">
-                  {open24hCount}
-                </p>
-              </div>
-              <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">{t('Shortest Est. Wait', 'አጭር ቆይታ')}</p>
-                <p className="text-2xl md:text-3xl font-semibold text-[#F1F7F4] tabular-nums mt-1">
-                  {shortestWaitStation
-                    ? `${shortestWaitStation.waitingCount * shortestWaitStation.avgServiceMinutes} ${t('min', 'ደቂቃ')}`
-                    : '—'}
-                </p>
-              </div>
-            </div>
-
+          <div className="space-y-4">
+            {/* Simple Daily Status Card */}
             <QuotaBanner
               vehicle={selectedVehicle}
               quota={activeQuotaForVehicle}
               onManageVehicles={() => setActiveTab('profile')}
             />
 
-            <HawassaMap
-              stations={stations}
-              selectedCorridor={selectedCorridor}
-              onSelectCorridor={setSelectedCorridor}
-              onSelectStation={(st) => setActiveStationId(st.id)}
-            />
-
-            <section className="space-y-4">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-semibold text-[#F1F7F4]">
-                    Active Hawassa Stations ({visibleStations.length})
-                  </h2>
-                  <p className="text-xs text-[#769186] mt-0.5">
-                    Tap any station to view Plus Code, current serving token, or join the queue.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <div className="relative">
-                    <Search
-                      className="w-4 h-4 text-[#769186] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search station, area, Plus Code..."
-                      className="w-full sm:w-64 min-h-[44px] pl-10 pr-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
-                    />
+            {/* Single Big Primary Action Button (Thumb-Friendly) */}
+            {activeTicket ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('token')}
+                className="w-full min-h-[68px] px-5 py-3.5 rounded-3xl bg-[#10B981] active:scale-[0.99] transition-transform text-[#041A12] flex items-center justify-between gap-4 cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0 text-left">
+                  <span className="w-11 h-11 rounded-2xl bg-[#041A12]/15 flex items-center justify-center shrink-0">
+                    <Ticket className="w-6 h-6" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-base font-bold leading-tight truncate">
+                      {t(`My Turn #${activeTicket.tokenCode}`, `ተራዬ #${activeTicket.tokenCode}`)}
+                    </p>
+                    <p className="text-xs font-medium opacity-85 truncate mt-0.5">
+                      {activeRemainingMinutes !== null && activeRemainingMinutes > 0
+                        ? t(
+                            `About ${activeRemainingMinutes} min left · Tap to open`,
+                            `ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል · ለመክፈት ይጫኑ`,
+                          )
+                        : t('Tap to open your turn', 'ተራዎን ለመክፈት ይጫኑ')}
+                    </p>
                   </div>
-
-                  <select
-                    aria-label="Sort stations"
-                    value={stationSort}
-                    onChange={(e) => setStationSort(e.target.value as StationSort)}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] focus:border-[#10B981] outline-none"
-                  >
-                    <option value="wait">Shortest Wait</option>
-                    <option value="queue">Fewest Ahead</option>
-                    <option value="name">Name (A–Z)</option>
-                  </select>
                 </div>
-              </div>
+                <ChevronRight className="w-6 h-6 shrink-0" aria-hidden="true" />
+              </button>
+            ) : shortestWaitStation ? (
+              <button
+                type="button"
+                onClick={() => setActiveStationId(shortestWaitStation.id)}
+                className="w-full min-h-[68px] px-5 py-3.5 rounded-3xl bg-[#10B981] active:scale-[0.99] transition-transform text-[#041A12] flex items-center justify-between gap-4 cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0 text-left">
+                  <span className="w-11 h-11 rounded-2xl bg-[#041A12]/15 flex items-center justify-center shrink-0">
+                    <Fuel className="w-6 h-6" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-base font-bold leading-tight">
+                      {t('Get Fastest Fuel Turn', 'ፈጣን የነዳጅ ተራ ያዝ')}
+                    </p>
+                    <p className="text-xs font-medium opacity-85 truncate mt-0.5">
+                      {lang === 'am' && shortestWaitStation.amharicName
+                        ? shortestWaitStation.amharicName
+                        : shortestWaitStation.name}{' '}
+                      ·{' '}
+                      {shortestWaitStation.waitingCount * shortestWaitStation.avgServiceMinutes}{' '}
+                      {t('min wait', 'ደቂቃ ቆይታ')}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-6 h-6 shrink-0" aria-hidden="true" />
+              </button>
+            ) : null}
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {(
-                  [
-                    { id: 'all', label: 'All Stations' },
-                    { id: 'available', label: 'Benzine Ready' },
-                    { id: '24h', label: '24h Open' },
-                    { id: 'short_wait', label: 'Low Queue (≤8)' },
-                  ] as { id: StationFilter; label: string }[]
-                ).map((f) => {
-                  const active = stationFilter === f.id;
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setStationFilter(f.id)}
-                      className={`min-h-[40px] px-4 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        active
-                          ? 'bg-[#10B981] text-[#041A12] font-semibold'
-                          : 'bg-[#172922] border border-[#243E34] text-[#A6BEB4] hover:text-[#F1F7F4]'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  );
-                })}
+            {/* Simple Android Search Bar */}
+            <div className="relative">
+              <Search
+                className="w-5 h-5 text-[#769186] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('Find station or area...', 'ማደያ ወይም አካባቢ ፈልግ...')}
+                className="w-full min-h-[52px] pl-12 pr-11 rounded-2xl bg-[#14261E] border border-[#243E34] text-[15px] text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  aria-label={t('Clear search', 'ፍለጋ አጽዳ')}
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#769186] hover:text-[#F1F7F4] cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+
+            {/* Simple Big Tap Filter Row + Map Toggle */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {(
+                [
+                  { id: 'all', label: t('All', 'ሁሉም') },
+                  { id: 'available', label: t('Has Fuel', 'ቤንዚን አለ') },
+                  { id: 'short_wait', label: t('Short Line', 'አጭር ተራ') },
+                ] as { id: StationFilter; label: string }[]
+              ).map((f) => {
+                const active = stationFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStationFilter(f.id)}
+                    className={`min-h-[44px] px-4 rounded-2xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-[#F1F7F4] text-[#0B1411]'
+                        : 'bg-[#14261E] border border-[#243E34] text-[#A6BEB4]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setShowMap((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-2xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ml-auto ${
+                  showMap
+                    ? 'bg-[#10B981]/20 border border-[#10B981]/60 text-[#10B981]'
+                    : 'bg-[#14261E] border border-[#243E34] text-[#A6BEB4]'
+                }`}
+              >
+                <MapIcon className="w-4 h-4" aria-hidden="true" />
+                {showMap ? t('Hide Map', 'ካርታ ደብቅ') : t('Map', 'ካርታ')}
+              </button>
+            </div>
+
+            {/* Optional Map Drawer */}
+            {showMap ? (
+              <HawassaMap
+                stations={stations}
+                selectedCorridor={selectedCorridor}
+                onSelectCorridor={setSelectedCorridor}
+                onSelectStation={(st) => setActiveStationId(st.id)}
+              />
+            ) : null}
+
+            {/* Clean Android Tap-List of Fuel Stations */}
+            <section className="space-y-3 pt-1">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-base font-bold text-[#F1F7F4]">
+                  {t('Fuel Stations', 'የነዳጅ ማደያዎች')}
+                </h2>
+                <span className="text-xs font-medium text-[#769186] tabular-nums">
+                  {t(`${benzineReadyCount} with fuel`, `${benzineReadyCount} ቤንዚን አላቸው`)}
+                </span>
               </div>
 
               {visibleStations.length === 0 ? (
-                <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-10 text-center space-y-2">
+                <div className="bg-[#14261E] border border-[#243E34] rounded-3xl p-8 text-center space-y-3">
                   <p className="text-sm text-[#F1F7F4] font-medium">
-                    No stations match those filters
+                    {t('No stations found', 'ምንም ማደያ አልተገኘም')}
                   </p>
                   <button
                     type="button"
@@ -1740,28 +1728,34 @@ export default function App() {
                       setStationFilter('all');
                       setSelectedCorridor('all');
                     }}
-                    className="text-xs text-[#10B981] hover:underline cursor-pointer"
+                    className="min-h-[44px] px-5 rounded-2xl bg-[#10B981] text-[#041A12] text-sm font-semibold cursor-pointer"
                   >
-                    Clear filters
+                    {t('Show all stations', 'ሁሉንም አሳይ')}
                   </button>
                 </div>
               ) : (
-                <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                   {visibleStations.map((st) => {
                     const estWait = st.waitingCount * st.avgServiceMinutes;
+                    const isOutOrClosed = !st.isOpen || st.benzineStatus === 'out';
+                    const isLow = st.isOpen && st.benzineStatus === 'low';
                     const stockText = !st.isOpen
-                      ? t('Closed', 'ዝግ')
+                      ? t('Closed', 'ዝግ ነው')
                       : st.benzineStatus === 'available'
-                        ? t('Benzine Ready', 'ቤንዚን አለ')
+                        ? t('Has fuel', 'ቤንዚን አለ')
                         : st.benzineStatus === 'low'
-                          ? t('Low Stock', 'ዝቅተኛ')
-                          : t('Out of Stock', 'አልቋል');
-                    const stockClass =
-                      !st.isOpen || st.benzineStatus === 'out'
-                        ? 'text-[#F43F5E]'
-                        : st.benzineStatus === 'low'
-                          ? 'text-[#F59E0B]'
-                          : 'text-[#10B981]';
+                          ? t('Low fuel', 'እያለቀ ነው')
+                          : t('No fuel', 'አልቋል');
+                    const iconBoxClass = isOutOrClosed
+                      ? 'bg-[#1D2B27] text-[#6F887E]'
+                      : isLow
+                        ? 'bg-[#F59E0B]/18 text-[#F59E0B]'
+                        : 'bg-[#10B981]/18 text-[#10B981]';
+                    const stockTextClass = isOutOrClosed
+                      ? 'text-[#769186]'
+                      : isLow
+                        ? 'text-[#FCD34D]'
+                        : 'text-[#10B981]';
                     const isRestricted =
                       Array.isArray(st.allowedVehicleTypes) &&
                       st.allowedVehicleTypes.length > 0 &&
@@ -1772,90 +1766,56 @@ export default function App() {
                         key={st.id}
                         type="button"
                         onClick={() => setActiveStationId(st.id)}
-                        className="group text-left bg-[#172922] border border-[#243E34] hover:border-[#10B981]/60 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer"
+                        className="w-full text-left bg-[#14261E] border border-[#243E34] active:bg-[#1A3127] active:scale-[0.99] rounded-3xl p-4 flex items-center gap-3.5 transition-all cursor-pointer"
                       >
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className={`font-medium ${stockClass}`}>{stockText}</span>
-                            <span className="text-[#769186]">
-                              {st.is24h ? t('24h', '24 ሰዓት') : st.hours}
-                            </span>
-                          </div>
+                        {/* Left Big Status Tile */}
+                        <span
+                          className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${iconBoxClass}`}
+                        >
+                          <Fuel className="w-6 h-6" aria-hidden="true" />
+                        </span>
 
-                          <div>
-                            <h3 className="text-[15px] font-semibold text-[#F1F7F4] leading-snug group-hover:text-[#10B981] transition-colors">
-                              {lang === 'am' && st.amharicName ? st.amharicName : st.name}
-                            </h3>
-                            {lang === 'am' && st.amharicName ? (
-                              <p className="text-xs text-[#A6BEB4] mt-0.5">{st.name}</p>
-                            ) : st.amharicName ? (
-                              <p className="text-xs text-[#A6BEB4] mt-0.5">{st.amharicName}</p>
-                            ) : null}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#769186]">
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="w-3 h-3" aria-hidden="true" />
-                              {st.area}
+                        {/* Middle Plain-Language Name & Area */}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-[15px] font-bold text-[#F1F7F4] truncate leading-snug">
+                            {lang === 'am' && st.amharicName ? st.amharicName : st.name}
+                          </p>
+                          <div className="flex items-center gap-1.5 text-xs text-[#A6BEB4] truncate">
+                            <span className={`font-semibold shrink-0 ${stockTextClass}`}>
+                              {stockText}
                             </span>
-                            {st.plusCode ? (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono text-[#A6BEB4]">{st.plusCode}</span>
-                              </>
-                            ) : null}
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate">{st.area}</span>
                           </div>
-
-                          <div
-                            className={`flex items-start gap-1.5 text-xs pt-0.5 ${
-                              isRestricted ? 'text-[#FCD34D]' : 'text-[#769186]'
-                            }`}
-                          >
-                            <Car className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                            <span className="leading-snug">
-                              {formatAllowedVehiclesText(st.allowedVehicleTypes, lang)}
-                              {st.vehicleAnnouncement ? ` · ${st.vehicleAnnouncement}` : ''}
-                            </span>
-                          </div>
+                          {isRestricted || st.vehicleAnnouncement ? (
+                            <p className="flex items-center gap-1 text-xs text-[#FCD34D] truncate pt-0.5">
+                              <Car className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">
+                                {formatAllowedVehiclesText(st.allowedVehicleTypes, lang)}
+                                {st.vehicleAnnouncement ? ` · ${st.vehicleAnnouncement}` : ''}
+                              </span>
+                            </p>
+                          ) : null}
                         </div>
 
-                        <div className="pt-3.5 border-t border-[#243E34] flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-4 text-xs">
+                        {/* Right Simple Wait Time & Queue Count */}
+                        <div className="flex items-center gap-2 shrink-0 text-right">
+                          {isOutOrClosed ? (
+                            <span className="text-sm font-semibold text-[#769186]">—</span>
+                          ) : (
                             <div>
-                              <span className="text-[#769186] block">{t('Queue', 'ተራ')}</span>
-                              <span className="text-sm font-mono font-semibold text-[#F1F7F4] tabular-nums">
-                                {st.isOpen ? st.waitingCount : '—'}
-                              </span>
+                              <p className="text-[17px] font-bold font-mono text-[#F1F7F4] tabular-nums leading-tight">
+                                {estWait}
+                                <span className="text-xs font-sans font-medium text-[#A6BEB4] ml-0.5">
+                                  {t('m', 'ደ')}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-[#8FA89E] tabular-nums">
+                                {st.waitingCount} {t('ahead', 'መኪና')}
+                              </p>
                             </div>
-                            <div>
-                              <span className="text-[#769186] block">
-                                {t('Est. Wait', 'ቆይታ')}
-                              </span>
-                              <span className="text-sm font-mono font-semibold text-[#F1F7F4] tabular-nums">
-                                {!st.isOpen || st.benzineStatus === 'out'
-                                  ? '—'
-                                  : `${estWait} ${t('min', 'ደቂቃ')}`}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="text-[#769186] block">{t('Serving', 'አሁን')}</span>
-                              <span className="text-sm font-mono font-semibold text-[#10B981] tabular-nums">
-                                {st.nowServingToken}
-                              </span>
-                            </div>
-                          </div>
-
-                          <ChevronRight
-                            className="w-4 h-4 text-[#769186] group-hover:text-[#10B981] group-hover:translate-x-0.5 transition-all shrink-0"
-                            aria-hidden="true"
-                          />
-                        </div>
-
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#769186] -mt-2">
-                          <Clock className="w-3 h-3" aria-hidden="true" />
-                          <span>
-                            {t('Updated', 'የተዘመነው')} {formatRelativeMinutes(st.updatedAt, now)}
-                          </span>
+                          )}
+                          <ChevronRight className="w-5 h-5 text-[#6F887E]" aria-hidden="true" />
                         </div>
                       </button>
                     );
@@ -1863,7 +1823,7 @@ export default function App() {
                 </div>
               )}
             </section>
-          </>
+          </div>
         ) : null}
 
         {activeTab === 'token' ? (
