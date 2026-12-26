@@ -19,7 +19,11 @@ export type VehicleType =
   | 'pickup'
   | 'motorcycle';
 
+export type AppRole = 'entry' | 'driver' | 'coordinator';
+
 export type DriverTab = 'stations' | 'token' | 'history' | 'profile';
+
+export type CoordinatorTab = 'queue' | 'stations' | 'locks';
 
 export type StationFilter = 'all' | 'available' | '24h' | 'short_wait';
 

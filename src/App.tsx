@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ChevronRight,
@@ -31,11 +31,15 @@ import {
   DEFAULT_LOCAL_DRIVER_UID,
   generateTokenPrefix,
   HAWASSA_STATIONS,
+  SAMPLE_DRIVER_PHONES,
   SAMPLE_DRIVER_PROFILE,
   SAMPLE_VEHICLES,
   sanitizePlateKey,
 } from './data/hawassaStations';
 import type {
+  AppRole,
+  BenzineStatus,
+  CoordinatorTab,
   DailyQuotaRecord,
   DriverProfile,
   DriverTab,
@@ -48,8 +52,11 @@ import type {
   StationSort,
   VehicleType,
 } from './types';
+import { RoleEntryScreen } from './components/RoleEntryScreen';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
+import { CoordinatorTopBar } from './components/CoordinatorTopBar';
+import { CoordinatorView } from './components/CoordinatorView';
 import { QuotaBanner } from './components/QuotaBanner';
 import { HawassaMap } from './components/HawassaMap';
 import { StationDetailSheet } from './components/StationDetailSheet';
@@ -57,8 +64,9 @@ import { TokenPassView } from './components/TokenPassView';
 import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
 
-const LOCAL_STORAGE_KEY = 'fawlesho_driver_state_v1';
+const LOCAL_STORAGE_KEY = 'fawlesho_shared_state_v2';
 const SEEDED_FLAG_KEY = 'fawlesho_stations_seeded_v1';
+const SYNC_CHANNEL_NAME = 'fawlesho_sync_v1';
 
 interface LocalSnapshot {
   stations: FuelStation[];
@@ -68,11 +76,13 @@ interface LocalSnapshot {
   tickets: QueueTicket[];
   quotas: DailyQuotaRecord[];
   refillLogs: RefillLogEntry[];
+  updatedAt?: number;
 }
 
 function loadLocalSnapshot(): LocalSnapshot {
   try {
-    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(LOCAL_STORAGE_KEY) : null;
+    const raw =
+      typeof window !== 'undefined' ? window.localStorage.getItem(LOCAL_STORAGE_KEY) : null;
     if (raw) {
       const parsed = JSON.parse(raw) as LocalSnapshot;
       if (parsed && Array.isArray(parsed.stations) && parsed.stations.length === 15) {
@@ -90,6 +100,7 @@ function loadLocalSnapshot(): LocalSnapshot {
     tickets: createSamplePastTickets(),
     quotas: createSampleDailyQuotas(),
     refillLogs: createSampleRefillLogs(),
+    updatedAt: Date.now(),
   };
 }
 
@@ -107,12 +118,18 @@ export default function App() {
   const initialLocal = useMemo(() => loadLocalSnapshot(), []);
 
   const fbRef = useRef<FirebaseClientBundle | null>(null);
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  const skipBroadcastRef = useRef(false);
+
   const [fbReady, setFbReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const [role, setRole] = useState<AppRole>('entry');
   const [activeTab, setActiveTab] = useState<DriverTab>('stations');
+  const [coordinatorTab, setCoordinatorTab] = useState<CoordinatorTab>('queue');
+
   const [stations, setStations] = useState<FuelStation[]>(initialLocal.stations);
   const [profile, setProfile] = useState<DriverProfile>(initialLocal.profile);
   const [vehicles, setVehicles] = useState<DriverVehicle[]>(initialLocal.vehicles);
@@ -131,11 +148,83 @@ export default function App() {
 
   const [now, setNow] = useState<Date>(() => new Date());
 
+  const isAdminUser = Boolean(
+    user && user.emailVerified && user.email === ADMIN_EMAIL,
+  );
+
   // Tick every second for accurate EAT clock & midnight reset countdown
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Multi-tab real-time local sync via BroadcastChannel + storage event
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const applySnapshot = (next: LocalSnapshot) => {
+      if (!next || !Array.isArray(next.stations) || next.stations.length !== 15) return;
+      skipBroadcastRef.current = true;
+      setStations(next.stations);
+      setProfile(next.profile);
+      setVehicles(next.vehicles);
+      setSelectedVehicleId(next.selectedVehicleId);
+      setTickets(next.tickets);
+      setQuotas(next.quotas);
+      setRefillLogs(next.refillLogs);
+    };
+
+    if ('BroadcastChannel' in window) {
+      const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      channelRef.current = ch;
+      ch.onmessage = (event) => {
+        if (!user && event.data && typeof event.data === 'object') {
+          applySnapshot(event.data as LocalSnapshot);
+        }
+      };
+    }
+
+    const onStorage = (e: StorageEvent) => {
+      if (!user && e.key === LOCAL_STORAGE_KEY && e.newValue) {
+        try {
+          applySnapshot(JSON.parse(e.newValue) as LocalSnapshot);
+        } catch {
+          // Ignore malformed storage event
+        }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      channelRef.current?.close();
+      channelRef.current = null;
+    };
+  }, [user]);
+
+  // Persist & broadcast local shared state immediately whenever it changes (when not signed into cloud)
+  useEffect(() => {
+    if (user) return;
+    const snapshot: LocalSnapshot = {
+      stations,
+      profile,
+      vehicles,
+      selectedVehicleId,
+      tickets,
+      quotas,
+      refillLogs,
+      updatedAt: Date.now(),
+    };
+    saveLocalSnapshot(snapshot);
+    if (skipBroadcastRef.current) {
+      skipBroadcastRef.current = false;
+      return;
+    }
+    try {
+      channelRef.current?.postMessage(snapshot);
+    } catch {
+      // Ignore closed channel
+    }
+  }, [user, stations, profile, vehicles, selectedVehicleId, tickets, quotas, refillLogs]);
 
   // Load Firebase lazily in the background so UI renders immediately on first paint
   useEffect(() => {
@@ -167,20 +256,6 @@ export default function App() {
     };
   }, []);
 
-  // Persist local driver state when signed out (seamless offline/no-login fallback)
-  useEffect(() => {
-    if (user) return;
-    saveLocalSnapshot({
-      stations,
-      profile,
-      vehicles,
-      selectedVehicleId,
-      tickets,
-      quotas,
-      refillLogs,
-    });
-  }, [user, stations, profile, vehicles, selectedVehicleId, tickets, quotas, refillLogs]);
-
   // Real-time stations listener (only after lazy Firebase client resolves)
   useEffect(() => {
     const bundle = fbRef.current;
@@ -193,11 +268,8 @@ export default function App() {
         q,
         (snapshot) => {
           if (snapshot.empty) {
-            setStations(HAWASSA_STATIONS);
             if (
-              user &&
-              user.emailVerified &&
-              user.email === ADMIN_EMAIL &&
+              isAdminUser &&
               window.localStorage.getItem(SEEDED_FLAG_KEY) !== '1'
             ) {
               window.localStorage.setItem(SEEDED_FLAG_KEY, '1');
@@ -260,16 +332,15 @@ export default function App() {
         },
         (error) => {
           console.warn('Stations listener using local fallback:', error.message);
-          setStations(HAWASSA_STATIONS);
         },
       );
       return unsubscribe;
     } catch (err) {
       console.warn('Could not subscribe to stations; using local fallback:', err);
     }
-  }, [fbReady, user]);
+  }, [fbReady, isAdminUser]);
 
-  // Authenticated driver's synced Firestore collections
+  // Authenticated user's Firestore listeners (drivers see own; admin sees all queues/quotas/logs)
   useEffect(() => {
     const bundle = fbRef.current;
     const uid = user?.uid;
@@ -338,9 +409,13 @@ export default function App() {
         ),
       );
 
+      const ticketQuery = isAdminUser
+        ? fs.query(fs.collection(db, 'queueTickets'), fs.limit(100))
+        : fs.query(fs.collection(db, 'queueTickets'), fs.where('driverUid', '==', uid), fs.limit(50));
+
       unsubs.push(
         fs.onSnapshot(
-          fs.query(fs.collection(db, 'queueTickets'), fs.where('driverUid', '==', uid), fs.limit(50)),
+          ticketQuery,
           (snap) => {
             const list: QueueTicket[] = snap.docs
               .map((d) => {
@@ -375,9 +450,13 @@ export default function App() {
         ),
       );
 
+      const quotaQuery = isAdminUser
+        ? fs.query(fs.collection(db, 'dailyQuotas'), fs.limit(100))
+        : fs.query(fs.collection(db, 'dailyQuotas'), fs.where('driverUid', '==', uid), fs.limit(20));
+
       unsubs.push(
         fs.onSnapshot(
-          fs.query(fs.collection(db, 'dailyQuotas'), fs.where('driverUid', '==', uid), fs.limit(20)),
+          quotaQuery,
           (snap) => {
             const list: DailyQuotaRecord[] = snap.docs.map((d) => {
               const data = d.data();
@@ -401,9 +480,13 @@ export default function App() {
         ),
       );
 
+      const logQuery = isAdminUser
+        ? fs.query(fs.collection(db, 'refillLogs'), fs.limit(100))
+        : fs.query(fs.collection(db, 'refillLogs'), fs.where('driverUid', '==', uid), fs.limit(50));
+
       unsubs.push(
         fs.onSnapshot(
-          fs.query(fs.collection(db, 'refillLogs'), fs.where('driverUid', '==', uid), fs.limit(50)),
+          logQuery,
           (snap) => {
             const list: RefillLogEntry[] = snap.docs
               .map((d) => {
@@ -433,18 +516,27 @@ export default function App() {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [fbReady, user]);
+  }, [fbReady, user, isAdminUser]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
     }, 3200);
-  };
+  }, []);
 
   const todayEat = getEatDateKey(now);
   const eatClock = formatEatClock(now);
   const countdown = getCountdownToMidnightEat(now);
+
+  const phoneLookup = useMemo(
+    () => ({
+      ...SAMPLE_DRIVER_PHONES,
+      [profile.uid]: profile.phone,
+      ...(user?.uid ? { [user.uid]: profile.phone } : {}),
+    }),
+    [profile.uid, profile.phone, user?.uid],
+  );
 
   const selectedVehicle = useMemo(
     () => vehicles.find((v) => v.id === selectedVehicleId) || vehicles[0] || null,
@@ -469,12 +561,13 @@ export default function App() {
       tickets.find(
         (t) =>
           t.dateKey === todayEat &&
+          (t.driverUid === (user?.uid || DEFAULT_LOCAL_DRIVER_UID)) &&
           (t.status === 'queued' ||
             t.status === 'called' ||
             t.status === 'checked_in' ||
             t.status === 'refueling'),
       ) || null,
-    [tickets, todayEat],
+    [tickets, todayEat, user?.uid],
   );
 
   const activeStation = useMemo(
@@ -521,6 +614,8 @@ export default function App() {
     (s) => s.isOpen && s.benzineStatus === 'available',
   ).length;
   const open24hCount = stations.filter((s) => s.is24h).length;
+  const totalActiveQueue = stations.reduce((acc, s) => acc + s.waitingCount, 0);
+
   const shortestWaitStation = useMemo(() => {
     const ready = stations.filter((s) => s.isOpen && s.benzineStatus !== 'out');
     if (ready.length === 0) return null;
@@ -530,6 +625,22 @@ export default function App() {
         : best,
     );
   }, [stations]);
+
+  const driverRefillLogs = useMemo(
+    () =>
+      isAdminUser
+        ? refillLogs.filter((l) => l.driverUid === user?.uid)
+        : refillLogs,
+    [isAdminUser, refillLogs, user?.uid],
+  );
+
+  const driverTickets = useMemo(
+    () =>
+      tickets.filter(
+        (t) => t.driverUid === (user?.uid || DEFAULT_LOCAL_DRIVER_UID),
+      ),
+    [tickets, user?.uid],
+  );
 
   const handleSignIn = async () => {
     setAuthBusy(true);
@@ -554,9 +665,10 @@ export default function App() {
     setTickets(restored.tickets);
     setQuotas(restored.quotas);
     setRefillLogs(restored.refillLogs);
-    showToast('Signed out. Local mode active.');
+    showToast('Signed out. Local sync mode active.');
   };
 
+  // --- Driver Actions ---
   const handleJoinQueue = async (
     station: FuelStation,
     vehicle: DriverVehicle,
@@ -581,7 +693,7 @@ export default function App() {
     }
 
     const prefix = generateTokenPrefix(station.id);
-    const nextNum = station.waitingCount + 19;
+    const nextNum = station.waitingCount + 21;
     const tokenCode = `${prefix}-${String(nextNum).padStart(3, '0')}`;
     const ticketId = `tkt-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const nowIso = new Date().toISOString();
@@ -800,11 +912,369 @@ export default function App() {
     showToast('Vehicle removed.');
   };
 
+  // --- Coordinator Actions (immediately reflected in Driver View) ---
+  const persistStationCloud = async (next: FuelStation) => {
+    const bundle = fbRef.current;
+    if (!isAdminUser || !bundle) return;
+    const { db, fs } = bundle;
+    try {
+      await fs.setDoc(
+        fs.doc(db, 'stations', next.id),
+        {
+          id: next.id,
+          name: next.name,
+          ...(next.amharicName ? { amharicName: next.amharicName } : {}),
+          brand: next.brand,
+          area: next.area,
+          ...(next.addressNote ? { addressNote: next.addressNote } : {}),
+          ...(next.plusCode ? { plusCode: next.plusCode } : {}),
+          hours: next.hours,
+          is24h: next.is24h,
+          isOpen: next.isOpen,
+          benzineStatus: next.benzineStatus,
+          waitingCount: next.waitingCount,
+          nowServingToken: next.nowServingToken,
+          avgServiceMinutes: next.avgServiceMinutes,
+          corridor: next.corridor,
+          mapX: next.mapX,
+          mapY: next.mapY,
+          updatedAt: fs.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `stations/${next.id}`);
+    }
+  };
+
+  const handleToggleStationOpen = async (station: FuelStation) => {
+    const nowIso = new Date().toISOString();
+    const updated: FuelStation = {
+      ...station,
+      isOpen: !station.isOpen,
+      updatedAt: nowIso,
+    };
+    setStations((prev) => prev.map((s) => (s.id === station.id ? updated : s)));
+    await persistStationCloud(updated);
+    showToast(`${station.name.split(' ')[0]} marked ${updated.isOpen ? 'Open' : 'Closed'}.`);
+  };
+
+  const handleChangeBenzineStatus = async (
+    station: FuelStation,
+    status: BenzineStatus,
+  ) => {
+    const nowIso = new Date().toISOString();
+    const updated: FuelStation = {
+      ...station,
+      benzineStatus: status,
+      updatedAt: nowIso,
+    };
+    setStations((prev) => prev.map((s) => (s.id === station.id ? updated : s)));
+    await persistStationCloud(updated);
+    showToast(`Benzine updated to ${status.toUpperCase()}.`);
+  };
+
+  const handleUpdateTicketStatus = async (
+    ticket: QueueTicket,
+    status: 'called' | 'checked_in' | 'refueling' | 'no_show',
+  ) => {
+    const nowIso = new Date().toISOString();
+    setTickets((prev) =>
+      prev.map((t) =>
+        t.id === ticket.id
+          ? {
+              ...t,
+              status,
+              updatedAt: nowIso,
+              ...(status === 'checked_in' ? { checkedInAt: nowIso } : {}),
+            }
+          : t,
+      ),
+    );
+
+    const st = stations.find((s) => s.id === ticket.stationId);
+    if (st && (status === 'called' || status === 'refueling')) {
+      const updatedSt: FuelStation = {
+        ...st,
+        nowServingToken: ticket.tokenCode,
+        updatedAt: nowIso,
+      };
+      setStations((prev) => prev.map((s) => (s.id === st.id ? updatedSt : s)));
+      await persistStationCloud(updatedSt);
+    } else if (st && status === 'no_show') {
+      const updatedSt: FuelStation = {
+        ...st,
+        waitingCount: Math.max(0, st.waitingCount - 1),
+        updatedAt: nowIso,
+      };
+      setStations((prev) => prev.map((s) => (s.id === st.id ? updatedSt : s)));
+      await persistStationCloud(updatedSt);
+    }
+
+    const bundle = fbRef.current;
+    if (isAdminUser && bundle) {
+      const { db, fs } = bundle;
+      try {
+        await fs.updateDoc(fs.doc(db, 'queueTickets', ticket.id), {
+          status,
+          updatedAt: fs.serverTimestamp(),
+          ...(status === 'checked_in' ? { checkedInAt: fs.serverTimestamp() } : {}),
+        });
+      } catch (err) {
+        logFirestoreWarning(err, OperationType.UPDATE, `queueTickets/${ticket.id}`);
+      }
+    }
+
+    showToast(`#${ticket.tokenCode} marked ${status.replace('_', ' ')}.`);
+  };
+
+  const handleCallNextDriver = async (station: FuelStation) => {
+    const nextQueued = tickets
+      .filter(
+        (t) =>
+          t.stationId === station.id &&
+          t.dateKey === todayEat &&
+          t.status === 'queued',
+      )
+      .sort((a, b) => a.position - b.position)[0];
+
+    if (!nextQueued) {
+      showToast('No waiting drivers in queue.');
+      return;
+    }
+    await handleUpdateTicketStatus(nextQueued, 'called');
+  };
+
+  const handleCompleteRefill = async (ticket: QueueTicket) => {
+    const nowIso = new Date().toISOString();
+    const plateKey = sanitizePlateKey(ticket.plateNumber);
+    const quotaId = isAdminUser
+      ? `${ticket.dateKey}_${ticket.driverUid}`
+      : `${ticket.dateKey}_${plateKey}`;
+    const logId = `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    const newLog: RefillLogEntry = {
+      id: logId,
+      driverUid: ticket.driverUid,
+      plateNumber: ticket.plateNumber,
+      stationId: ticket.stationId,
+      stationName: ticket.stationName,
+      tokenCode: ticket.tokenCode,
+      liters: ticket.requestedLiters,
+      dateKey: ticket.dateKey,
+      completedAt: nowIso,
+    };
+
+    const lockedQuota: DailyQuotaRecord = {
+      id: quotaId,
+      dateKey: ticket.dateKey,
+      driverUid: ticket.driverUid,
+      plateNumber: ticket.plateNumber,
+      usedCount: 1,
+      locked: true,
+      stationId: ticket.stationId,
+      stationName: ticket.stationName,
+      completedAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    setTickets((prev) =>
+      prev.map((t) =>
+        t.id === ticket.id
+          ? { ...t, status: 'completed', completedAt: nowIso, updatedAt: nowIso }
+          : t,
+      ),
+    );
+    setQuotas((prev) => {
+      const idx = prev.findIndex(
+        (q) =>
+          q.dateKey === ticket.dateKey &&
+          sanitizePlateKey(q.plateNumber) === plateKey,
+      );
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = lockedQuota;
+        return next;
+      }
+      return [lockedQuota, ...prev];
+    });
+    setRefillLogs((prev) => [newLog, ...prev]);
+
+    const st = stations.find((s) => s.id === ticket.stationId);
+    const updatedSt: FuelStation | null = st
+      ? {
+          ...st,
+          waitingCount: Math.max(0, st.waitingCount - 1),
+          nowServingToken: ticket.tokenCode,
+          updatedAt: nowIso,
+        }
+      : null;
+    if (updatedSt) {
+      setStations((prev) => prev.map((s) => (s.id === updatedSt.id ? updatedSt : s)));
+    }
+
+    const bundle = fbRef.current;
+    if (isAdminUser && bundle) {
+      const { db, fs } = bundle;
+      try {
+        const batch = fs.writeBatch(db);
+        batch.update(fs.doc(db, 'queueTickets', ticket.id), {
+          status: 'completed',
+          completedAt: fs.serverTimestamp(),
+          updatedAt: fs.serverTimestamp(),
+        });
+        batch.set(fs.doc(db, 'dailyQuotas', quotaId), {
+          id: quotaId,
+          dateKey: ticket.dateKey,
+          driverUid: ticket.driverUid,
+          plateNumber: ticket.plateNumber,
+          usedCount: 1,
+          locked: true,
+          stationId: ticket.stationId,
+          stationName: ticket.stationName,
+          completedAt: fs.serverTimestamp(),
+          updatedAt: fs.serverTimestamp(),
+        });
+        batch.set(fs.doc(db, 'refillLogs', logId), {
+          id: logId,
+          driverUid: ticket.driverUid,
+          plateNumber: ticket.plateNumber,
+          stationId: ticket.stationId,
+          stationName: ticket.stationName,
+          tokenCode: ticket.tokenCode,
+          liters: ticket.requestedLiters,
+          dateKey: ticket.dateKey,
+          completedAt: fs.serverTimestamp(),
+        });
+        if (updatedSt) {
+          batch.update(fs.doc(db, 'stations', updatedSt.id), {
+            waitingCount: updatedSt.waitingCount,
+            nowServingToken: updatedSt.nowServingToken,
+            updatedAt: fs.serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      } catch (err) {
+        logFirestoreWarning(err, OperationType.WRITE, 'completeRefill');
+      }
+    }
+
+    showToast(`Refill completed. ${ticket.plateNumber} locked 0/1 until midnight EAT.`);
+  };
+
+  const handleOverrideQuota = async (quota: DailyQuotaRecord, note: string) => {
+    const nowIso = new Date().toISOString();
+    const updatedQuota: DailyQuotaRecord = {
+      ...quota,
+      usedCount: 0,
+      locked: false,
+      overrideNote: note,
+      updatedAt: nowIso,
+    };
+
+    setQuotas((prev) => prev.map((q) => (q.id === quota.id ? updatedQuota : q)));
+
+    const bundle = fbRef.current;
+    if (isAdminUser && bundle) {
+      const { db, fs } = bundle;
+      try {
+        await fs.setDoc(
+          fs.doc(db, 'dailyQuotas', quota.id),
+          {
+            id: quota.id,
+            dateKey: quota.dateKey,
+            driverUid: quota.driverUid,
+            plateNumber: quota.plateNumber,
+            usedCount: 0,
+            locked: false,
+            ...(quota.stationId ? { stationId: quota.stationId } : {}),
+            ...(quota.stationName ? { stationName: quota.stationName } : {}),
+            overrideNote: note,
+            updatedAt: fs.serverTimestamp(),
+          },
+          { merge: true },
+        );
+      } catch (err) {
+        logFirestoreWarning(err, OperationType.UPDATE, `dailyQuotas/${quota.id}`);
+      }
+    }
+
+    showToast(`Override saved. ${quota.plateNumber} reset to 1/1 eligible.`);
+  };
+
+  // --- Clean Role Entry Switcher ---
+  if (role === 'entry') {
+    return (
+      <RoleEntryScreen
+        openStationsCount={openCount}
+        benzineReadyCount={benzineReadyCount}
+        totalActiveQueue={totalActiveQueue}
+        eatClock={eatClock}
+        onSelectRole={(selected) => setRole(selected)}
+      />
+    );
+  }
+
+  // --- Separated Coordinator Dashboard View ---
+  if (role === 'coordinator') {
+    return (
+      <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
+        <CoordinatorTopBar
+          activeTab={coordinatorTab}
+          onSelectTab={setCoordinatorTab}
+          onSwitchRole={() => setRole('entry')}
+          isSignedIn={Boolean(user)}
+          userName={user?.displayName || 'Coordinator'}
+          onSignIn={handleSignIn}
+          authBusy={authBusy}
+        />
+
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-14">
+          <CoordinatorView
+            activeTab={coordinatorTab}
+            onSelectTab={setCoordinatorTab}
+            stations={stations}
+            tickets={tickets}
+            quotas={quotas}
+            refillLogs={refillLogs}
+            phoneLookup={phoneLookup}
+            eatClock={eatClock}
+            onToggleStationOpen={handleToggleStationOpen}
+            onChangeBenzineStatus={handleChangeBenzineStatus}
+            onCallNextDriver={handleCallNextDriver}
+            onUpdateTicketStatus={handleUpdateTicketStatus}
+            onCompleteRefill={handleCompleteRefill}
+            onOverrideQuota={handleOverrideQuota}
+          />
+        </main>
+
+        <footer className="border-t border-[#243E34] bg-[#0B1411]">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#769186]">
+            <span>ፋውሌሾ (Fawlesho) · Station Coordinator Dashboard</span>
+            <span>All updates sync immediately with the Driver App View</span>
+          </div>
+        </footer>
+
+        {toast ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#172922] border border-[#10B981]/60 text-sm text-[#F1F7F4] shadow-xl whitespace-nowrap"
+          >
+            {toast}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // --- Separated Driver App View ---
   return (
     <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        onSwitchRole={() => setRole('entry')}
         hasActiveTicket={Boolean(activeTicket)}
         isSignedIn={Boolean(user)}
         userName={user?.displayName || profile.fullName}
@@ -1091,7 +1561,7 @@ export default function App() {
         ) : null}
 
         {activeTab === 'history' ? (
-          <HistoryView refillLogs={refillLogs} tickets={tickets} />
+          <HistoryView refillLogs={driverRefillLogs} tickets={driverTickets} />
         ) : null}
 
         {activeTab === 'profile' ? (
