@@ -42,7 +42,6 @@ export const ADMIN_EMAIL = 'tamagnmelaku9@gmail.com';
 export const ADMIN_EMAILS = [
   'tamagnmelaku9@gmail.com',
   'anteneh.yimmam@gmail.com',
-  'yonatanberihun26@gmail.com',
 ] as const;
 
 export function isCoordinatorEmail(email?: string | null): boolean {
