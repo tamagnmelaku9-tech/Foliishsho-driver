@@ -442,8 +442,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
         <p className="text-[11px] text-[#769186] text-center leading-relaxed">
           {t(
-            'You can also close this window and continue using ፎሊሾ (Foliishsho) immediately in local mode.',
-            'ይህን መስኮት በመዝጋት ፎሊሾን በቀጥታ በስልክዎ ላይ መጠቀም ይችላሉ።',
+            'Sign in or create an account to join a fuel station queue or open the coordinator dashboard.',
+            'የነዳጅ ተራ ለመያዝ ወይም የአስተባባሪ ዳሽቦርድ ለመክፈት ይግቡ ወይም መለያ ይፍጠሩ።',
           )}
         </p>
       </div>

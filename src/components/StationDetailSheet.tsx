@@ -14,6 +14,7 @@ import {
   Clock,
   Copy,
   Lock,
+  LogIn,
   MapPin,
   X,
 } from 'lucide-react';
@@ -25,6 +26,8 @@ interface StationDetailSheetProps {
   onSelectVehicleId: (id: string) => void;
   quotaForVehicle: DailyQuotaRecord | null;
   activeTicket: QueueTicket | null;
+  isSignedIn: boolean;
+  onRequireSignIn: () => void;
   onClose: () => void;
   onJoinQueue: (station: FuelStation, vehicle: DriverVehicle, liters: number) => Promise<void>;
   onOpenMyToken: () => void;
@@ -40,6 +43,8 @@ export function StationDetailSheet({
   onSelectVehicleId,
   quotaForVehicle,
   activeTicket,
+  isSignedIn,
+  onRequireSignIn,
   onClose,
   onJoinQueue,
   onOpenMyToken,
@@ -73,7 +78,12 @@ export function StationDetailSheet({
   const allowedText = formatAllowedVehiclesText(allowedTypes, lang);
 
   let blockReason: string | null = null;
-  if (!selectedVehicle) {
+  if (!isSignedIn) {
+    blockReason = t(
+      'Sign in or create an account first to join this station queue.',
+      'በዚህ ማደያ ተራ ለመያዝ በመጀመሪያ ይግቡ ወይም መለያ ይፍጠሩ።',
+    );
+  } else if (!selectedVehicle) {
     blockReason = t(
       'Add a vehicle plate in Profile before joining a queue.',
       'ተራ ከመያዝዎ በፊት በመገለጫ ውስጥ የተሽከርካሪ ሰሌዳ ያስገቡ።',
@@ -102,7 +112,7 @@ export function StationDetailSheet({
     );
   }
 
-  const canJoin = !blockReason && !joining;
+  const canJoin = isSignedIn && !blockReason && !joining;
 
   const handleCopyCode = async () => {
     if (!station.plusCode) return;
@@ -116,6 +126,10 @@ export function StationDetailSheet({
   };
 
   const handleSubmit = async () => {
+    if (!isSignedIn) {
+      onRequireSignIn();
+      return;
+    }
     if (!canJoin || !selectedVehicle) return;
     setError(null);
     setJoining(true);
@@ -388,25 +402,36 @@ export function StationDetailSheet({
           ) : null}
 
           {/* Primary action */}
-          <button
-            type="button"
-            disabled={!canJoin}
-            onClick={handleSubmit}
-            className="w-full min-h-[48px] rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            {joining
-              ? t('Issuing digital token...', 'ዲጂታል ቶከን እየወጣ ነው...')
-              : canJoin
-                ? t(
-                    `Join Queue · Position #${station.waitingCount + 1}`,
-                    `ተራ ይያዙ · ቦታ #${station.waitingCount + 1}`,
-                  )
-                : isQuotaLocked
-                  ? t('Daily Quota Locked (0/1 Remaining)', 'የቀን ኮታ ተቆልፏል (0/1)')
-                  : !vehicleAllowed
-                    ? t('Vehicle Type Not Accepted', 'ይህ ተሽከርካሪ አይፈቀድም')
-                    : t('Queue Unavailable', 'ተራ አይገኝም')}
-          </button>
+          {!isSignedIn ? (
+            <button
+              type="button"
+              onClick={onRequireSignIn}
+              className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#10B981] text-[#041A12] text-sm font-bold hover:bg-[#22C55E] transition-colors cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" aria-hidden="true" />
+              {t('Sign In / Sign Up to Join Queue', 'ተራ ለመያዝ ይግቡ / ይመዝገቡ')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canJoin}
+              onClick={handleSubmit}
+              className="w-full min-h-[48px] rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              {joining
+                ? t('Issuing digital token...', 'ዲጂታል ቶከን እየወጣ ነው...')
+                : canJoin
+                  ? t(
+                      `Join Queue · Position #${station.waitingCount + 1}`,
+                      `ተራ ይያዙ · ቦታ #${station.waitingCount + 1}`,
+                    )
+                  : isQuotaLocked
+                    ? t('Daily Quota Locked (0/1 Remaining)', 'የቀን ኮታ ተቆልፏል (0/1)')
+                    : !vehicleAllowed
+                      ? t('Vehicle Type Not Accepted', 'ይህ ተሽከርካሪ አይፈቀድም')
+                      : t('Queue Unavailable', 'ተራ አይገኝም')}
+            </button>
+          )}
         </div>
       </div>
     </div>

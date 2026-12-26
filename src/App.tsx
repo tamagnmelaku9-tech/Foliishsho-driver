@@ -5,6 +5,8 @@ import {
   Car,
   ChevronRight,
   Fuel,
+  Lock,
+  LogIn,
   Map as MapIcon,
   Search,
   Ticket,
@@ -824,91 +826,99 @@ export default function App() {
     vehicle: DriverVehicle,
     liters: number,
   ) => {
+    if (!user) {
+      setAuthModalOpen(true);
+      throw new Error(
+        t(
+          'Please sign in or sign up before joining a fuel station.',
+          'ማደያ ከመቀላቀልዎ በፊት እባክዎ ይግቡ ወይም መለያ ይፍጠሩ።',
+        ),
+      );
+    }
+    const bundle = fbRef.current;
+    if (!bundle) {
+      throw new Error(
+        t(
+          'Unable to connect to the queue service right now. Please try again.',
+          'አሁን ከተራ አገልግሎት ጋር መገናኘት አልተቻለም። እባክዎ እንደገና ይሞክሩ።',
+        ),
+      );
+    }
     if (!station.isOpen || station.benzineStatus === 'out') {
-      throw new Error('This station is not accepting queue reservations right now.');
+      throw new Error(
+        t(
+          'This station is not accepting queue reservations right now.',
+          'ይህ ማደያ አሁን ተራ አይቀበልም።',
+        ),
+      );
     }
     if (activeTicket) {
-      throw new Error(`You already hold active token #${activeTicket.tokenCode}.`);
+      throw new Error(
+        t(
+          `You already hold active token #${activeTicket.tokenCode}.`,
+          `ቀድሞውኑ ንቁ ቶከን #${activeTicket.tokenCode} አለዎት።`,
+        ),
+      );
     }
     const plateKey = sanitizePlateKey(vehicle.plateNumber);
     const lockedQuota = quotas.find(
       (q) =>
         q.dateKey === todayEat &&
         (sanitizePlateKey(q.plateNumber) === plateKey ||
-          (user && q.id === `${todayEat}_${user.uid}`)) &&
+          q.id === `${todayEat}_${user.uid}`) &&
         (q.locked || q.usedCount >= 1),
     );
     if (lockedQuota) {
-      throw new Error('Daily refill quota locked (0/1 Remaining Today) until midnight EAT.');
+      throw new Error(
+        t(
+          'Daily refill quota locked (0/1 Remaining Today) until midnight EAT.',
+          'የቀኑ ኮታ ተቆልፏል (0/1 ቀሪ)።',
+        ),
+      );
     }
 
     const prefix = generateTokenPrefix(station.id);
     const nextNum = station.waitingCount + 21;
     const tokenCode = `${prefix}-${String(nextNum).padStart(3, '0')}`;
     const ticketId = `tkt-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const nowIso = new Date().toISOString();
     const position = station.waitingCount + 1;
     const estWait = position * station.avgServiceMinutes;
 
-    const newTicket: QueueTicket = {
-      id: ticketId,
-      tokenCode,
-      driverUid: user?.uid || DEFAULT_LOCAL_DRIVER_UID,
-      driverName: profile.fullName,
-      plateNumber: vehicle.plateNumber,
-      stationId: station.id,
-      stationName: station.name,
-      stationPlusCode: station.plusCode,
-      dateKey: todayEat,
-      position,
-      estimatedWaitMinutes: estWait,
-      requestedLiters: liters,
-      status: 'queued',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    const bundle = fbRef.current;
-    if (user && bundle) {
-      const { db, fs } = bundle;
-      try {
-        await fs.setDoc(fs.doc(db, 'queueTickets', ticketId), {
-          id: ticketId,
-          tokenCode,
-          driverUid: user.uid,
-          driverName: profile.fullName,
-          plateNumber: vehicle.plateNumber,
-          stationId: station.id,
-          stationName: station.name,
-          ...(station.plusCode ? { stationPlusCode: station.plusCode } : {}),
-          dateKey: todayEat,
-          position,
-          estimatedWaitMinutes: estWait,
-          requestedLiters: liters,
-          status: 'queued',
-          createdAt: fs.serverTimestamp(),
-          updatedAt: fs.serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `queueTickets/${ticketId}`);
-      }
-    } else {
-      setTickets((prev) => [newTicket, ...prev]);
-      setStations((prev) =>
-        prev.map((s) =>
-          s.id === station.id
-            ? { ...s, waitingCount: s.waitingCount + 1, updatedAt: nowIso }
-            : s,
-        ),
-      );
+    const { db, fs } = bundle;
+    try {
+      await fs.setDoc(fs.doc(db, 'queueTickets', ticketId), {
+        id: ticketId,
+        tokenCode,
+        driverUid: user.uid,
+        driverName: profile.fullName,
+        plateNumber: vehicle.plateNumber,
+        stationId: station.id,
+        stationName: station.name,
+        ...(station.plusCode ? { stationPlusCode: station.plusCode } : {}),
+        dateKey: todayEat,
+        position,
+        estimatedWaitMinutes: estWait,
+        requestedLiters: liters,
+        status: 'queued',
+        createdAt: fs.serverTimestamp(),
+        updatedAt: fs.serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `queueTickets/${ticketId}`);
     }
 
     setActiveStationId(null);
     setActiveTab('token');
-    showToast(`Queue token #${tokenCode} issued.`);
+    showToast(
+      t(
+        `Queue token #${tokenCode} issued.`,
+        `የተራ ቶከን #${tokenCode} ወጥቷል።`,
+      ),
+    );
   };
 
   const handleCheckIn = async (ticket: QueueTicket) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     const bundle = fbRef.current;
     if (user && bundle) {
@@ -935,6 +945,7 @@ export default function App() {
   };
 
   const handleCancelTicket = async (ticket: QueueTicket) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     setTickets((prev) =>
       prev.map((tk) =>
@@ -1132,7 +1143,22 @@ export default function App() {
     }
   };
 
+  const requireSignedIn = () => {
+    if (!user) {
+      setAuthModalOpen(true);
+      showToast(
+        t(
+          'Please sign in or sign up first.',
+          'እባክዎ በመጀመሪያ ይግቡ ወይም መለያ ይፍጠሩ።',
+        ),
+      );
+      return false;
+    }
+    return true;
+  };
+
   const handleToggleStationOpen = async (station: FuelStation) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     const updated: FuelStation = {
       ...station,
@@ -1148,6 +1174,7 @@ export default function App() {
     station: FuelStation,
     status: BenzineStatus,
   ) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     const updated: FuelStation = {
       ...station,
@@ -1164,6 +1191,7 @@ export default function App() {
     allowedVehicleTypes: VehicleType[],
     announcement: string,
   ) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     const updated: FuelStation = {
       ...station,
@@ -1185,6 +1213,7 @@ export default function App() {
     ticket: QueueTicket,
     status: 'called' | 'checked_in' | 'refueling' | 'no_show',
   ) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     setTickets((prev) =>
       prev.map((t) =>
@@ -1236,6 +1265,7 @@ export default function App() {
   };
 
   const handleCallNextDriver = async (station: FuelStation) => {
+    if (!requireSignedIn()) return;
     const nextQueued = tickets
       .filter(
         (t) =>
@@ -1253,6 +1283,7 @@ export default function App() {
   };
 
   const handleCompleteRefill = async (ticket: QueueTicket) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     const plateKey = sanitizePlateKey(ticket.plateNumber);
     const quotaId = isAdminUser
@@ -1370,6 +1401,7 @@ export default function App() {
   };
 
   const handleOverrideQuota = async (quota: DailyQuotaRecord, note: string) => {
+    if (!requireSignedIn()) return;
     const nowIso = new Date().toISOString();
     const updatedQuota: DailyQuotaRecord = {
       ...quota,
@@ -1423,6 +1455,63 @@ export default function App() {
 
   // --- Separated Coordinator Dashboard View ---
   if (role === 'coordinator') {
+    if (!user) {
+      return (
+        <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
+          <CoordinatorTopBar
+            activeTab={coordinatorTab}
+            onSelectTab={setCoordinatorTab}
+            onSwitchRole={() => setRole('entry')}
+            isSignedIn={false}
+            userName="Coordinator"
+            onSignIn={handleSignIn}
+            authBusy={authBusy}
+          />
+
+          <main className="flex-1 w-full max-w-md mx-auto px-5 py-12 flex flex-col justify-center">
+            <div className="bg-[#14261E] border border-[#243E34] rounded-3xl p-7 text-center space-y-5">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#10B981]/20 text-[#10B981] flex items-center justify-center">
+                <Lock className="w-7 h-7" aria-hidden="true" />
+              </div>
+              <div className="space-y-2">
+                <h1 className="text-xl font-bold text-[#F1F7F4]">
+                  {t('Coordinator Sign-In Required', 'የአስተባባሪ መግቢያ ያስፈልጋል')}
+                </h1>
+                <p className="text-sm text-[#A6BEB4] leading-relaxed">
+                  {t(
+                    'Please sign in or sign up before accessing the Coordinator Dashboard or updating fuel stations.',
+                    'የአስተባባሪ ዳሽቦርዱን ከመጠቀምዎ ወይም ማደያ ከማዘመንዎ በፊት እባክዎ ይግቡ ወይም መለያ ይፍጠሩ።',
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignIn}
+                disabled={authBusy}
+                className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#10B981] text-[#041A12] text-sm font-bold hover:bg-[#22C55E] transition-colors cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                {t('Sign In / Sign Up', 'ግባ / ተመዝገብ')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRole('entry')}
+                className="w-full min-h-[44px] rounded-2xl bg-[#0B1411] border border-[#243E34] text-sm font-medium text-[#A6BEB4] hover:text-[#F1F7F4] transition-colors cursor-pointer"
+              >
+                {t('Back', 'ተመለስ')}
+              </button>
+            </div>
+          </main>
+
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            onSuccess={handleAuthSuccess}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
         <CoordinatorTopBar
@@ -1442,22 +1531,17 @@ export default function App() {
               className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 text-xs text-[#FCD34D]"
             >
               <p className="leading-relaxed">
-                {user
-                  ? t(
-                      'This account is viewing local preview data. Sign in with the coordinator account to sync changes across all devices.',
-                      'ይህ መለያ በአካባቢያዊ እይታ ላይ ነው። ለውጦችን ለሁሉም ስልኮች ለማመሳሰል በአስተባባሪ መለያ ይግቡ።',
-                    )
-                  : t(
-                      'Sign in with the coordinator account so station updates, announcements, and queue changes sync across all devices in real time.',
-                      'የማደያ ለውጦች እና ማስታወቂያዎች ለሁሉም ስልኮች በቀጥታ እንዲደርሱ በአስተባባሪ መለያ ይግቡ።',
-                    )}
+                {t(
+                  'This account is viewing local preview data. Sign in with the coordinator account to sync changes across all devices.',
+                  'ይህ መለያ በአካባቢያዊ እይታ ላይ ነው። ለውጦችን ለሁሉም ስልኮች ለማመሳሰል በአስተባባሪ መለያ ይግቡ።',
+                )}
               </p>
               <button
                 type="button"
                 onClick={handleSignIn}
                 className="min-h-[38px] px-4 rounded-xl bg-[#F59E0B] text-[#0B1411] font-semibold hover:bg-[#FBBF24] transition-colors whitespace-nowrap cursor-pointer"
               >
-                {t('Sign In', 'ግባ')}
+                {t('Switch Account', 'መለያ ቀይር')}
               </button>
             </div>
           ) : null}
@@ -1887,6 +1971,8 @@ export default function App() {
         onSelectVehicleId={setSelectedVehicleId}
         quotaForVehicle={activeQuotaForVehicle}
         activeTicket={activeTicket}
+        isSignedIn={Boolean(user)}
+        onRequireSignIn={() => setAuthModalOpen(true)}
         onClose={() => setActiveStationId(null)}
         onJoinQueue={handleJoinQueue}
         onOpenMyToken={() => setActiveTab('token')}
