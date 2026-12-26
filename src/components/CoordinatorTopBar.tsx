@@ -1,25 +1,19 @@
 import type { CoordinatorTab } from '../types';
-import { ArrowLeftRight, LogIn, UserCheck } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { LanguageToggle, useLanguage } from '../lib/i18n';
 
 interface CoordinatorTopBarProps {
   activeTab: CoordinatorTab;
   onSelectTab: (tab: CoordinatorTab) => void;
-  onSwitchRole: () => void;
-  isSignedIn: boolean;
   userName?: string | null;
-  onSignIn: () => void;
-  authBusy: boolean;
+  onSignOut: () => void;
 }
 
 export function CoordinatorTopBar({
   activeTab,
   onSelectTab,
-  onSwitchRole,
-  isSignedIn,
   userName,
-  onSignIn,
-  authBusy,
+  onSignOut,
 }: CoordinatorTopBarProps) {
   const { t } = useLanguage();
 
@@ -72,51 +66,23 @@ export function CoordinatorTopBar({
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={onSwitchRole}
-            className="inline-flex items-center gap-1.5 py-1 text-[#769186] hover:text-[#10B981] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('Switch Role', 'ገጽ ቀይር')}
-          </button>
         </nav>
 
-        {/* Zone 3: Language + primary action */}
+        {/* Zone 3: Language + sign out */}
         <div className="flex items-center gap-2 shrink-0">
           <LanguageToggle />
 
           <button
             type="button"
-            onClick={onSwitchRole}
-            aria-label={t('Switch Role', 'ገጽ ቀይር')}
-            className="md:hidden inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-xl bg-[#172922] border border-[#243E34] text-[#A6BEB4] hover:text-[#10B981] transition-colors cursor-pointer"
+            onClick={onSignOut}
+            aria-label={t('Sign out', 'ውጣ')}
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#172922] border border-[#243E34] text-xs md:text-sm font-medium text-[#A6BEB4] hover:text-[#F1F7F4] hover:border-[#325447] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[140px]"
           >
-            <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate hidden sm:inline">
+              {userName?.split(' ')[0] || t('Sign out', 'ውጣ')}
+            </span>
           </button>
-
-          {isSignedIn ? (
-            <button
-              type="button"
-              onClick={onSwitchRole}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#172922] border border-[#243E34] text-xs md:text-sm font-medium text-[#F1F7F4] whitespace-nowrap shrink-0 cursor-pointer max-w-[120px] md:max-w-[160px]"
-            >
-              <UserCheck className="w-4 h-4 text-[#10B981] shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {userName?.split(' ')[0] || t('Supervisor', 'አስተባባሪ')}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              disabled={authBusy}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 md:px-4 py-1.5 rounded-xl bg-[#10B981] text-[#041A12] text-xs md:text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{authBusy ? '...' : t('Sign In', 'ግባ')}</span>
-            </button>
-          )}
         </div>
       </div>
     </header>

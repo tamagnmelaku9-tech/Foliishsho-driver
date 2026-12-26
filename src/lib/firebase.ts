@@ -39,6 +39,18 @@ export interface FirebaseClientBundle {
 }
 
 export const ADMIN_EMAIL = 'tamagnmelaku9@gmail.com';
+export const ADMIN_EMAILS = [
+  'tamagnmelaku9@gmail.com',
+  'anteneh.yimmam@gmail.com',
+  'yonatanberihun26@gmail.com',
+] as const;
+
+export function isCoordinatorEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (ADMIN_EMAILS as readonly string[]).includes(normalized);
+}
+
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId || '';
 
 let cachedPromise: Promise<FirebaseClientBundle | null> | null = null;

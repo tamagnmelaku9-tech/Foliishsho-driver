@@ -1,11 +1,10 @@
 import type { DriverTab } from '../types';
-import { ArrowLeftRight, LogIn, UserCheck } from 'lucide-react';
+import { LogIn, UserCheck } from 'lucide-react';
 import { LanguageToggle, useLanguage } from '../lib/i18n';
 
 interface TopBarProps {
   activeTab: DriverTab;
   onSelectTab: (tab: DriverTab) => void;
-  onSwitchRole: () => void;
   hasActiveTicket: boolean;
   isSignedIn: boolean;
   userName?: string | null;
@@ -16,7 +15,6 @@ interface TopBarProps {
 export function TopBar({
   activeTab,
   onSelectTab,
-  onSwitchRole,
   hasActiveTicket,
   isSignedIn,
   userName,
@@ -80,28 +78,11 @@ export function TopBar({
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={onSwitchRole}
-            className="inline-flex items-center gap-1.5 py-1 text-[#769186] hover:text-[#10B981] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('Switch Role', 'ገጽ ቀይር')}
-          </button>
         </nav>
 
         {/* Zone 3: Language + primary action */}
         <div className="flex items-center gap-2 shrink-0">
           <LanguageToggle />
-
-          <button
-            type="button"
-            onClick={onSwitchRole}
-            aria-label={t('Switch Role', 'ገጽ ቀይር')}
-            className="md:hidden inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-xl bg-[#172922] border border-[#243E34] text-[#A6BEB4] hover:text-[#10B981] transition-colors cursor-pointer"
-          >
-            <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
-          </button>
 
           {isSignedIn ? (
             <button

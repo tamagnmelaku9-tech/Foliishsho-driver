@@ -5,8 +5,6 @@ import {
   Car,
   ChevronRight,
   Fuel,
-  Lock,
-  LogIn,
   Map as MapIcon,
   Search,
   Ticket,
@@ -15,10 +13,11 @@ import {
 import {
   ALL_VEHICLE_TYPES,
   formatAllowedVehiclesText,
+  LanguageToggle,
   useLanguage,
 } from './lib/i18n';
 import {
-  ADMIN_EMAIL,
+  isCoordinatorEmail,
   loadFirebaseClient,
   handleFirestoreError,
   logFirestoreWarning,
@@ -43,7 +42,6 @@ import {
   sanitizePlateKey,
 } from './data/hawassaStations';
 import type {
-  AppRole,
   BenzineStatus,
   CoordinatorTab,
   DailyQuotaRecord,
@@ -58,7 +56,6 @@ import type {
   StationSort,
   VehicleType,
 } from './types';
-import { RoleEntryScreen } from './components/RoleEntryScreen';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { CoordinatorTopBar } from './components/CoordinatorTopBar';
@@ -131,6 +128,7 @@ export default function App() {
   const seedAttemptedRef = useRef(false);
 
   const [fbReady, setFbReady] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authVersion, setAuthVersion] = useState(0);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -145,7 +143,6 @@ export default function App() {
   });
   const [dismissed10MinTicketId, setDismissed10MinTicketId] = useState<string | null>(null);
 
-  const [role, setRole] = useState<AppRole>('entry');
   const [activeTab, setActiveTab] = useState<DriverTab>('stations');
   const [coordinatorTab, setCoordinatorTab] = useState<CoordinatorTab>('queue');
 
@@ -171,11 +168,8 @@ export default function App() {
   const isGoogleUser = Boolean(
     user?.providerData?.some((p) => p.providerId === 'google.com'),
   );
-  const isAdminUser = Boolean(
-    user &&
-      user.emailVerified &&
-      user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
-  );
+  const isCoordinatorAccount = isCoordinatorEmail(user?.email);
+  const isAdminUser = Boolean(user && user.emailVerified && isCoordinatorAccount);
 
   // Refresh every 15s for wait-time / 10-minute alert checks & relative timestamps
   useEffect(() => {
@@ -251,32 +245,49 @@ export default function App() {
     }
   }, [user, stations, profile, vehicles, selectedVehicleId, tickets, quotas, refillLogs]);
 
-  // Load Firebase lazily in the background so UI renders immediately on first paint
+  // Load Firebase lazily in the background and resolve auth state before entering either portal
   useEffect(() => {
     let cancelled = false;
     let unsubAuth: (() => void) | undefined;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setAuthChecked(true);
+    }, 4000);
 
-    loadFirebaseClient().then((bundle) => {
-      if (cancelled || !bundle) return;
-      fbRef.current = bundle;
-      setFbReady(true);
-      try {
-        unsubAuth = bundle.fbAuth.onAuthStateChanged(
-          bundle.auth,
-          (nextUser) => {
-            if (!cancelled) setUser(nextUser);
-          },
-          (err) => {
-            console.warn('Auth listener warning, continuing locally:', err.message);
-          },
-        );
-      } catch (err) {
-        console.warn('Auth listener skipped:', err);
-      }
-    });
+    loadFirebaseClient()
+      .then((bundle) => {
+        if (cancelled) return;
+        if (!bundle) {
+          setAuthChecked(true);
+          return;
+        }
+        fbRef.current = bundle;
+        setFbReady(true);
+        try {
+          unsubAuth = bundle.fbAuth.onAuthStateChanged(
+            bundle.auth,
+            (nextUser) => {
+              if (!cancelled) {
+                setUser(nextUser);
+                setAuthChecked(true);
+              }
+            },
+            (err) => {
+              console.warn('Auth listener warning, continuing locally:', err.message);
+              if (!cancelled) setAuthChecked(true);
+            },
+          );
+        } catch (err) {
+          console.warn('Auth listener skipped:', err);
+          if (!cancelled) setAuthChecked(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAuthChecked(true);
+      });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
       if (unsubAuth) unsubAuth();
     };
   }, []);
@@ -817,7 +828,8 @@ export default function App() {
     setTickets(restored.tickets);
     setQuotas(restored.quotas);
     setRefillLogs(restored.refillLogs);
-    showToast('Signed out. Local sync mode active.');
+    setAuthModalOpen(false);
+    showToast(t('Signed out.', 'ወጥተዋል።'));
   };
 
   // --- Driver Actions ---
@@ -1441,87 +1453,68 @@ export default function App() {
     showToast(`Override saved. ${quota.plateNumber} reset to 1/1 eligible.`);
   };
 
-  // --- Clean Role Entry Switcher ---
-  if (role === 'entry') {
+  // --- Wait for initial auth check before showing sign-in or portal ---
+  if (!authChecked) {
     return (
-      <RoleEntryScreen
-        openStationsCount={openCount}
-        benzineReadyCount={benzineReadyCount}
-        totalActiveQueue={totalActiveQueue}
-        onSelectRole={(selected) => setRole(selected)}
-      />
+      <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col items-center justify-center px-6">
+        <div className="text-center space-y-2">
+          <p className="text-2xl font-bold tracking-tight text-[#F1F7F4]">
+            <span>ፎሊሾ</span>
+            <span className="text-base font-medium text-[#769186] ml-2">Foliishsho</span>
+          </p>
+          <p className="text-xs text-[#A6BEB4]">{t('Loading...', 'በመጫን ላይ...')}</p>
+        </div>
+      </div>
     );
   }
 
-  // --- Separated Coordinator Dashboard View ---
-  if (role === 'coordinator') {
-    if (!user) {
-      return (
-        <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
-          <CoordinatorTopBar
-            activeTab={coordinatorTab}
-            onSelectTab={setCoordinatorTab}
-            onSwitchRole={() => setRole('entry')}
-            isSignedIn={false}
-            userName="Coordinator"
-            onSignIn={handleSignIn}
-            authBusy={authBusy}
-          />
-
-          <main className="flex-1 w-full max-w-md mx-auto px-5 py-12 flex flex-col justify-center">
-            <div className="bg-[#14261E] border border-[#243E34] rounded-3xl p-7 text-center space-y-5">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#10B981]/20 text-[#10B981] flex items-center justify-center">
-                <Lock className="w-7 h-7" aria-hidden="true" />
-              </div>
-              <div className="space-y-2">
-                <h1 className="text-xl font-bold text-[#F1F7F4]">
-                  {t('Coordinator Sign-In Required', 'የአስተባባሪ መግቢያ ያስፈልጋል')}
-                </h1>
-                <p className="text-sm text-[#A6BEB4] leading-relaxed">
-                  {t(
-                    'Please sign in or sign up before accessing the Coordinator Dashboard or updating fuel stations.',
-                    'የአስተባባሪ ዳሽቦርዱን ከመጠቀምዎ ወይም ማደያ ከማዘመንዎ በፊት እባክዎ ይግቡ ወይም መለያ ይፍጠሩ።',
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleSignIn}
-                disabled={authBusy}
-                className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#10B981] text-[#041A12] text-sm font-bold hover:bg-[#22C55E] transition-colors cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-                {t('Sign In / Sign Up', 'ግባ / ተመዝገብ')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setRole('entry')}
-                className="w-full min-h-[44px] rounded-2xl bg-[#0B1411] border border-[#243E34] text-sm font-medium text-[#A6BEB4] hover:text-[#F1F7F4] transition-colors cursor-pointer"
-              >
-                {t('Back', 'ተመለስ')}
-              </button>
+  // --- First Screen: Mandatory Sign In / Sign Up (no role selector) ---
+  if (!user) {
+    return (
+      <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
+        <header className="sticky top-0 z-30 h-[56px] md:h-[64px] bg-[#0B1411]/92 backdrop-blur-md border-b border-[#243E34]">
+          <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4">
+            <div className="text-xl md:text-[22px] font-bold tracking-tight text-[#F1F7F4] whitespace-nowrap shrink-0">
+              <span>ፎሊሾ</span>
+              <span className="hidden sm:inline text-sm font-medium text-[#769186] ml-1.5">
+                Foliishsho
+              </span>
             </div>
-          </main>
+            <LanguageToggle />
+          </div>
+        </header>
 
+        <main className="flex-1 w-full max-w-md mx-auto px-4 py-8 md:py-12 flex flex-col justify-center">
           <AuthModal
-            open={authModalOpen}
-            onClose={() => setAuthModalOpen(false)}
+            open
+            embedded
+            onClose={() => {}}
             onSuccess={handleAuthSuccess}
           />
-        </div>
-      );
-    }
+        </main>
 
+        {toast ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#172922] border border-[#10B981]/60 text-sm text-[#F1F7F4] shadow-xl whitespace-nowrap"
+          >
+            {toast}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // --- Coordinator Portal (auto-routed strictly for authorized coordinator emails) ---
+  if (isCoordinatorAccount) {
     return (
       <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
         <CoordinatorTopBar
           activeTab={coordinatorTab}
           onSelectTab={setCoordinatorTab}
-          onSwitchRole={() => setRole('entry')}
-          isSignedIn={Boolean(user)}
-          userName={user?.displayName || 'Coordinator'}
-          onSignIn={handleSignIn}
-          authBusy={authBusy}
+          userName={user.displayName || user.email}
+          onSignOut={handleSignOut}
         />
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-14 space-y-5">
@@ -1532,17 +1525,28 @@ export default function App() {
             >
               <p className="leading-relaxed">
                 {t(
-                  'This account is viewing local preview data. Sign in with the coordinator account to sync changes across all devices.',
-                  'ይህ መለያ በአካባቢያዊ እይታ ላይ ነው። ለውጦችን ለሁሉም ስልኮች ለማመሳሰል በአስተባባሪ መለያ ይግቡ።',
+                  'Please verify your coordinator email address to activate live cloud sync across all devices.',
+                  'ለውጦችን በሁሉም ስልኮች ላይ በቀጥታ ለማመሳሰል እባክዎ የአስተባባሪ ኢሜይልዎን ያረጋግጡ።',
                 )}
               </p>
-              <button
-                type="button"
-                onClick={handleSignIn}
-                className="min-h-[38px] px-4 rounded-xl bg-[#F59E0B] text-[#0B1411] font-semibold hover:bg-[#FBBF24] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {t('Switch Account', 'መለያ ቀይር')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={authBusy}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#F59E0B] text-[#0B1411] font-semibold hover:bg-[#FBBF24] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {t('Resend verification email', 'የማረጋገጫ ኢሜይል ላክ')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRefreshAuth}
+                  disabled={authBusy}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#172922] border border-[#F59E0B]/50 text-[#FCD34D] font-semibold hover:bg-[#1F362D] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {t("I've verified — refresh", 'አረጋግጫለሁ — አድስ')}
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -1591,13 +1595,12 @@ export default function App() {
     );
   }
 
-  // --- Separated Driver App View ---
+  // --- Driver Portal (auto-routed for all other signed-in emails) ---
   return (
     <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        onSwitchRole={() => setRole('entry')}
         hasActiveTicket={Boolean(activeTicket)}
         isSignedIn={Boolean(user)}
         userName={user?.displayName || profile.fullName}

@@ -27,11 +27,12 @@ type AuthMode = 'signin' | 'signup' | 'reset';
 
 interface AuthModalProps {
   open: boolean;
+  embedded?: boolean;
   onClose: () => void;
   onSuccess: (user: User, isNewAccount: boolean) => void;
 }
 
-export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
+export function AuthModal({ open, embedded = false, onClose, onSuccess }: AuthModalProps) {
   const { t } = useLanguage();
   const [mode, setMode] = useState<AuthMode>('signin');
   const [fullName, setFullName] = useState('');
@@ -156,34 +157,32 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
     }
   };
 
-  return (
+  const cardContent = (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="auth-modal-title"
-      onClick={onClose}
+      className={
+        embedded
+          ? 'w-full max-w-md bg-[#14261E] border border-[#243E34] rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl'
+          : 'w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-[#172922] border-t sm:border border-[#243E34] rounded-t-3xl sm:rounded-2xl p-6 space-y-5 shadow-2xl'
+      }
+      onClick={(e) => e.stopPropagation()}
     >
-      <div
-        className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-[#172922] border-t sm:border border-[#243E34] rounded-t-3xl sm:rounded-2xl p-6 space-y-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="auth-modal-title" className="text-xl font-bold text-[#F1F7F4]">
-              {mode === 'signin'
-                ? t('Sign in to ፎሊሾ (Foliishsho)', 'ወደ ፎሊሾ ይግቡ')
-                : mode === 'signup'
-                  ? t('Create an account', 'አዲስ መለያ ይፍጠሩ')
-                  : t('Reset password', 'የይለፍ ቃል ይቀይሩ')}
-            </h2>
-            <p className="text-xs text-[#A6BEB4] mt-1">
-              {t(
-                'Sync your vehicles, queue tokens, and daily quota across devices.',
-                'ተሽከርካሪዎችዎን፣ የተራ ቶከኖችዎን እና የቀን ኮታዎን በስልኮች መካከል ያመሳስሉ።',
-              )}
-            </p>
-          </div>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 id="auth-modal-title" className="text-xl font-bold text-[#F1F7F4]">
+            {mode === 'signin'
+              ? t('Sign in to ፎሊሾ (Foliishsho)', 'ወደ ፎሊሾ ይግቡ')
+              : mode === 'signup'
+                ? t('Create an account', 'አዲስ መለያ ይፍጠሩ')
+                : t('Reset password', 'የይለፍ ቃል ይቀይሩ')}
+          </h2>
+          <p className="text-xs text-[#A6BEB4] mt-1">
+            {t(
+              'Sign in with Google or email to continue.',
+              'ለመቀጠል በGoogle ወይም በኢሜይል ይግቡ።',
+            )}
+          </p>
+        </div>
+        {!embedded ? (
           <button
             type="button"
             onClick={onClose}
@@ -192,7 +191,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
-        </div>
+        ) : null}
+      </div>
 
         {/* Mode switch tabs */}
         {mode !== 'reset' ? (
@@ -442,11 +442,24 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
         <p className="text-[11px] text-[#769186] text-center leading-relaxed">
           {t(
-            'Sign in or create an account to join a fuel station queue or open the coordinator dashboard.',
-            'የነዳጅ ተራ ለመያዝ ወይም የአስተባባሪ ዳሽቦርድ ለመክፈት ይግቡ ወይም መለያ ይፍጠሩ።',
+            'Your account email automatically opens your assigned portal.',
+            'ኢሜይልዎ በቀጥታ ወደ ትክክለኛው ገጽ ይወስድዎታል።',
           )}
         </p>
-      </div>
+    </div>
+  );
+
+  if (embedded) return cardContent;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      onClick={onClose}
+    >
+      {cardContent}
     </div>
   );
 }
