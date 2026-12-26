@@ -39,9 +39,14 @@ export interface FirebaseClientBundle {
 }
 
 export const ADMIN_EMAIL = 'tamagnmelaku9@gmail.com';
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId || '';
 
 let cachedPromise: Promise<FirebaseClientBundle | null> | null = null;
 let cachedBundle: FirebaseClientBundle | null = null;
+
+export function getCachedFirebaseClient(): FirebaseClientBundle | null {
+  return cachedBundle;
+}
 
 /**
  * Lazily imports and initializes Firebase after the UI has already painted.
@@ -88,7 +93,6 @@ export function loadFirebaseClient(): Promise<FirebaseClientBundle | null> {
             console.warn('Firestore client is offline; using local station data.');
             return 'offline' as const;
           }
-          // Permission denied on test/connection still confirms live server reachability.
           return 'ok' as const;
         });
 
@@ -101,11 +105,55 @@ export function loadFirebaseClient(): Promise<FirebaseClientBundle | null> {
         'Firebase could not initialize; continuing with local fallback:',
         err instanceof Error ? err.message : String(err),
       );
+      cachedPromise = null;
       return null;
     }
   })();
 
   return cachedPromise;
+}
+
+export function formatAuthError(error: unknown): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : '';
+  const hostname =
+    typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `Domain "${hostname}" is not authorized in Firebase Auth. Add "${hostname}" in Firebase Console → Authentication → Settings → Authorized domains (project: ${FIREBASE_PROJECT_ID}).`;
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google sign-in popup. Allow popups for this site or sign in with Email & Password below.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in window was closed before completing. Please try again.';
+    case 'auth/operation-not-allowed':
+      return `Email/Password sign-in is not enabled yet. Enable it in Firebase Console → Authentication → Sign-in method (project: ${FIREBASE_PROJECT_ID}), or use Continue with Google.`;
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. Double-check your credentials or create an account.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Switch to Sign In instead.';
+    case 'auth/weak-password':
+      return 'Choose a stronger password with at least 6 characters.';
+    case 'auth/invalid-email':
+      return 'Enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a minute and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Firebase Auth. Check your internet connection.';
+    case 'auth/web-storage-unsupported':
+      return 'This browser blocked storage needed for sign-in. Disable strict private mode or allow third-party cookies.';
+    default: {
+      if (error instanceof Error && error.message) {
+        return error.message;
+      }
+      return 'Unable to sign in right now. Please try again.';
+    }
+  }
 }
 
 export function buildFirestoreErrorInfo(
@@ -169,13 +217,85 @@ export function timestampToIso(value: unknown): string {
   return new Date().toISOString();
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const bundle = await loadFirebaseClient();
-  if (!bundle) {
-    throw new Error('Cloud sign-in is unavailable in this browser session.');
+/**
+ * Triggers Google Sign-In directly using the already-loaded bundle so mobile
+ * browsers keep the synchronous click gesture and do not block the popup.
+ */
+export function signInWithGoogle(): Promise<User> {
+  if (cachedBundle) {
+    return cachedBundle.fbAuth
+      .signInWithPopup(cachedBundle.auth, cachedBundle.googleProvider)
+      .then((result) => result.user);
   }
-  const result = await bundle.fbAuth.signInWithPopup(bundle.auth, bundle.googleProvider);
+  return loadFirebaseClient().then((bundle) => {
+    if (!bundle) {
+      throw new Error('Firebase Auth could not load in this browser session.');
+    }
+    return bundle.fbAuth
+      .signInWithPopup(bundle.auth, bundle.googleProvider)
+      .then((result) => result.user);
+  });
+}
+
+export async function signInWithEmailPassword(
+  email: string,
+  password: string,
+): Promise<User> {
+  const bundle = cachedBundle ?? (await loadFirebaseClient());
+  if (!bundle) {
+    throw new Error('Firebase Auth could not load in this browser session.');
+  }
+  const result = await bundle.fbAuth.signInWithEmailAndPassword(
+    bundle.auth,
+    email.trim(),
+    password,
+  );
   return result.user;
+}
+
+export async function signUpWithEmailPassword(
+  fullName: string,
+  email: string,
+  password: string,
+): Promise<User> {
+  const bundle = cachedBundle ?? (await loadFirebaseClient());
+  if (!bundle) {
+    throw new Error('Firebase Auth could not load in this browser session.');
+  }
+  const result = await bundle.fbAuth.createUserWithEmailAndPassword(
+    bundle.auth,
+    email.trim(),
+    password,
+  );
+  if (fullName.trim()) {
+    try {
+      await bundle.fbAuth.updateProfile(result.user, { displayName: fullName.trim() });
+    } catch {
+      // Non-fatal profile name update
+    }
+  }
+  try {
+    await bundle.fbAuth.sendEmailVerification(result.user);
+  } catch {
+    // Verification email can be resent from Profile
+  }
+  return result.user;
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  const bundle = cachedBundle ?? (await loadFirebaseClient());
+  if (!bundle) {
+    throw new Error('Firebase Auth could not load in this browser session.');
+  }
+  await bundle.fbAuth.sendPasswordResetEmail(bundle.auth, email.trim());
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const bundle = cachedBundle ?? (await loadFirebaseClient());
+  if (!bundle || !bundle.auth.currentUser) {
+    throw new Error('Sign in first to resend your verification email.');
+  }
+  await bundle.fbAuth.sendEmailVerification(bundle.auth.currentUser);
 }
 
 export async function signOutDriver(): Promise<void> {

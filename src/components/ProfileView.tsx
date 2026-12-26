@@ -13,6 +13,7 @@ import {
   Car,
   LogIn,
   LogOut,
+  MailCheck,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -24,9 +25,11 @@ interface ProfileViewProps {
   quotas: DailyQuotaRecord[];
   isSignedIn: boolean;
   authEmail?: string | null;
+  emailVerified?: boolean;
   authBusy: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
+  onResendVerification?: () => void;
   onSelectVehicleId: (id: string) => void;
   onUpdateProfile: (fullName: string, phone: string) => Promise<void>;
   onAddVehicle: (plateNumber: string, label: string, vehicleType: VehicleType) => Promise<void>;
@@ -49,9 +52,11 @@ export function ProfileView({
   quotas,
   isSignedIn,
   authEmail,
+  emailVerified = true,
   authBusy,
   onSignIn,
   onSignOut,
+  onResendVerification,
   onSelectVehicleId,
   onUpdateProfile,
   onAddVehicle,
@@ -181,9 +186,27 @@ export function ProfileView({
           <h2 className="text-base font-semibold text-[#F1F7F4]">Cloud Sync Account</h2>
           <p className="text-sm text-[#A6BEB4] leading-relaxed">
             {isSignedIn
-              ? `Signed in as ${authEmail || 'verified driver'}. Your profile, vehicles, and queue tokens sync across devices.`
-              : 'Currently saving locally on this device. Sign in with Google to sync your queue tokens across devices in real time.'}
+              ? `Signed in as ${authEmail || 'driver'}. Your profile, vehicles, and queue tokens sync across devices.`
+              : 'Currently saving locally on this device. Sign in or create an account with Google or Email to sync your queue tokens across devices in real time.'}
           </p>
+          {isSignedIn && !emailVerified ? (
+            <div className="rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-3.5 space-y-3">
+              <p className="text-xs text-[#FCD34D] leading-relaxed">
+                Verify your email address to enable cloud saves. Check your inbox (and spam folder)
+                for the confirmation link, then sign back in or refresh.
+              </p>
+              {onResendVerification ? (
+                <button
+                  type="button"
+                  onClick={onResendVerification}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-[#111E19] border border-[#F59E0B]/50 text-xs font-semibold text-[#FCD34D] hover:bg-[#F59E0B]/15 transition-colors cursor-pointer"
+                >
+                  <MailCheck className="w-4 h-4" aria-hidden="true" />
+                  Resend verification email
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {isSignedIn ? (
             <button
               type="button"
@@ -201,7 +224,7 @@ export function ProfileView({
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#111E19] border border-[#10B981]/60 text-sm font-semibold text-[#10B981] hover:bg-[#10B981]/10 transition-colors cursor-pointer"
             >
               <LogIn className="w-4 h-4" aria-hidden="true" />
-              {authBusy ? 'Signing in...' : 'Sign in with Google'}
+              {authBusy ? 'Opening...' : 'Sign in / Sign up'}
             </button>
           )}
         </section>

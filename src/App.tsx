@@ -13,7 +13,7 @@ import {
   handleFirestoreError,
   logFirestoreWarning,
   OperationType,
-  signInWithGoogle,
+  resendVerificationEmail,
   signOutDriver,
   timestampToIso,
   type FirebaseClientBundle,
@@ -63,6 +63,7 @@ import { StationDetailSheet } from './components/StationDetailSheet';
 import { TokenPassView } from './components/TokenPassView';
 import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
+import { AuthModal } from './components/AuthModal';
 
 const LOCAL_STORAGE_KEY = 'fawlesho_shared_state_v2';
 const SEEDED_FLAG_KEY = 'fawlesho_stations_seeded_v1';
@@ -123,6 +124,7 @@ export default function App() {
 
   const [fbReady, setFbReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -642,14 +644,26 @@ export default function App() {
     [tickets, user?.uid],
   );
 
-  const handleSignIn = async () => {
+  const handleSignIn = () => {
+    setAuthModalOpen(true);
+  };
+
+  const handleAuthSuccess = (nextUser: User, isNewAccount: boolean) => {
+    setUser(nextUser);
+    if (isNewAccount && !nextUser.emailVerified) {
+      showToast('Account created. Verify your email from your inbox.');
+    } else {
+      showToast(`Signed in as ${nextUser.displayName || nextUser.email || 'user'}.`);
+    }
+  };
+
+  const handleResendVerification = async () => {
     setAuthBusy(true);
     try {
-      await signInWithGoogle();
-      showToast('Signed in. Syncing with Fawlesho cloud.');
+      await resendVerificationEmail();
+      showToast('Verification email sent. Check your inbox.');
     } catch (err) {
-      console.warn(err);
-      showToast('Sign-in was cancelled or unavailable.');
+      showToast(err instanceof Error ? err.message : 'Unable to send verification email.');
     } finally {
       setAuthBusy(false);
     }
@@ -1264,6 +1278,12 @@ export default function App() {
             {toast}
           </div>
         ) : null}
+
+        <AuthModal
+          open={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          onSuccess={handleAuthSuccess}
+        />
       </div>
     );
   }
@@ -1571,10 +1591,12 @@ export default function App() {
             selectedVehicleId={selectedVehicleId}
             quotas={quotas}
             isSignedIn={Boolean(user)}
+            emailVerified={user?.emailVerified ?? false}
             authEmail={user?.email}
             authBusy={authBusy}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
+            onResendVerification={handleResendVerification}
             onSelectVehicleId={setSelectedVehicleId}
             onUpdateProfile={handleUpdateProfile}
             onAddVehicle={handleAddVehicle}
@@ -1618,6 +1640,12 @@ export default function App() {
           {toast}
         </div>
       ) : null}
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={handleAuthSuccess}
+      />
     </div>
   );
 }
