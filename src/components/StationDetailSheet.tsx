@@ -2,7 +2,14 @@ import { useState } from 'react';
 import type { DailyQuotaRecord, DriverVehicle, FuelStation, QueueTicket } from '../types';
 import { formatRelativeMinutes } from '../lib/eatTime';
 import {
+  ALL_VEHICLE_TYPES,
+  formatAllowedVehiclesText,
+  getVehicleTypeLabel,
+  useLanguage,
+} from '../lib/i18n';
+import {
   AlertCircle,
+  Car,
   Check,
   Clock,
   Copy,
@@ -38,6 +45,7 @@ export function StationDetailSheet({
   onOpenMyToken,
   onOpenProfile,
 }: StationDetailSheetProps) {
+  const { lang, t } = useLanguage();
   const [liters, setLiters] = useState<number>(25);
   const [copied, setCopied] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -55,17 +63,43 @@ export function StationDetailSheet({
   const isClosed = !station.isOpen;
   const isOutOfFuel = station.benzineStatus === 'out';
 
+  const allowedTypes = station.allowedVehicleTypes;
+  const isRestricted =
+    Array.isArray(allowedTypes) &&
+    allowedTypes.length > 0 &&
+    allowedTypes.length < ALL_VEHICLE_TYPES.length;
+  const vehicleAllowed =
+    !isRestricted || !selectedVehicle || allowedTypes.includes(selectedVehicle.vehicleType);
+  const allowedText = formatAllowedVehiclesText(allowedTypes, lang);
+
   let blockReason: string | null = null;
   if (!selectedVehicle) {
-    blockReason = 'Add a vehicle plate in Profile before joining a queue.';
+    blockReason = t(
+      'Add a vehicle plate in Profile before joining a queue.',
+      'ተራ ከመያዝዎ በፊት በመገለጫ ውስጥ የተሽከርካሪ ሰሌዳ ያስገቡ።',
+    );
   } else if (isClosed) {
-    blockReason = 'This station is currently closed.';
+    blockReason = t('This station is currently closed.', 'ይህ ማደያ በአሁኑ ጊዜ ዝግ ነው።');
   } else if (isOutOfFuel) {
-    blockReason = 'Benzine is currently out of stock at this station.';
+    blockReason = t(
+      'Benzine is currently out of stock at this station.',
+      'በዚህ ማደያ ቤንዚን በአሁኑ ጊዜ አልቋል።',
+    );
+  } else if (!vehicleAllowed) {
+    blockReason = t(
+      `This station is currently accepting: ${allowedText}. Your selected vehicle is ${getVehicleTypeLabel(selectedVehicle.vehicleType, lang)}.`,
+      `ይህ ማደያ አሁን የሚቀበለው፡ ${allowedText} ብቻ ነው። የመረጡት ተሽከርካሪ ${getVehicleTypeLabel(selectedVehicle.vehicleType, lang)} ነው።`,
+    );
   } else if (isQuotaLocked) {
-    blockReason = `Daily refill quota locked for ${selectedVehicle.plateNumber} until midnight EAT.`;
+    blockReason = t(
+      `Daily refill quota locked for ${selectedVehicle.plateNumber}.`,
+      `ለሰሌዳ ${selectedVehicle.plateNumber} የቀኑ ኮታ ተቆልፏል።`,
+    );
   } else if (hasActiveTicket) {
-    blockReason = `You already hold active token ${activeTicket?.tokenCode} at ${activeTicket?.stationName}.`;
+    blockReason = t(
+      `You already hold active token #${activeTicket?.tokenCode} at ${activeTicket?.stationName}.`,
+      `ቀድሞውኑ ንቁ ቶከን #${activeTicket?.tokenCode} በ${activeTicket?.stationName} አለዎት።`,
+    );
   }
 
   const canJoin = !blockReason && !joining;
@@ -88,19 +122,23 @@ export function StationDetailSheet({
     try {
       await onJoinQueue(station, selectedVehicle, liters);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to join queue.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Unable to join queue.', 'ወደ ተራ መግባት አልተቻለም።'),
+      );
     } finally {
       setJoining(false);
     }
   };
 
   const stockLabel = isClosed
-    ? 'Closed'
+    ? t('Closed', 'ዝግ')
     : station.benzineStatus === 'available'
-      ? 'Benzine Available'
+      ? t('Benzine Available', 'ቤንዚን አለ')
       : station.benzineStatus === 'low'
-        ? 'Low Stock'
-        : 'Out of Stock';
+        ? t('Low Stock', 'ዝቅተኛ ክምችት')
+        : t('Out of Stock', 'አልቋል');
 
   const stockColor = isClosed || isOutOfFuel
     ? 'text-[#F43F5E]'
@@ -137,7 +175,7 @@ export function StationDetailSheet({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close station details"
+            aria-label={t('Close station details', 'የማደያ ዝርዝር ዝጋ')}
             className="absolute top-3 right-3 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#0B1411]/80 border border-[#243E34] text-[#F1F7F4] hover:border-[#10B981] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
@@ -145,7 +183,9 @@ export function StationDetailSheet({
           <div className="absolute bottom-3 left-5 right-5 flex items-center gap-2 text-xs font-medium">
             <span className={stockColor}>{stockLabel}</span>
             <span className="text-[#769186]" aria-hidden="true">·</span>
-            <span className="text-[#A6BEB4]">{station.hours}</span>
+            <span className="text-[#A6BEB4]">
+              {station.is24h ? t('24h Open', '24 ሰዓት ክፍት') : station.hours}
+            </span>
           </div>
         </div>
 
@@ -156,9 +196,11 @@ export function StationDetailSheet({
               id="station-sheet-title"
               className="text-xl font-semibold text-[#F1F7F4] leading-snug"
             >
-              {station.name}
+              {lang === 'am' && station.amharicName ? station.amharicName : station.name}
             </h2>
-            {station.amharicName ? (
+            {lang === 'am' && station.amharicName ? (
+              <p className="text-sm text-[#A6BEB4]">{station.name}</p>
+            ) : station.amharicName ? (
               <p className="text-sm text-[#A6BEB4]">{station.amharicName}</p>
             ) : null}
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#769186] pt-1">
@@ -192,22 +234,52 @@ export function StationDetailSheet({
             </div>
           </div>
 
+          {/* Coordinator vehicle type announcement */}
+          <div
+            className={`rounded-xl p-3.5 border space-y-1 ${
+              isRestricted
+                ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40'
+                : 'bg-[#111E19] border-[#243E34]'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Car
+                className={`w-4 h-4 shrink-0 ${
+                  isRestricted ? 'text-[#F59E0B]' : 'text-[#10B981]'
+                }`}
+                aria-hidden="true"
+              />
+              <span className={isRestricted ? 'text-[#FCD34D]' : 'text-[#10B981]'}>
+                {t('Wanted vehicle types:', 'የሚፈለጉ ተሽከርካሪዎች፡')} {allowedText}
+              </span>
+            </div>
+            {station.vehicleAnnouncement ? (
+              <p className="text-xs text-[#F1F7F4] leading-relaxed pl-6">
+                {station.vehicleAnnouncement}
+              </p>
+            ) : null}
+          </div>
+
           {/* Live queue snapshot strip */}
           <div className="grid grid-cols-3 gap-4 py-4 border-y border-[#243E34]">
             <div>
-              <p className="text-xs text-[#769186]">Waiting</p>
+              <p className="text-xs text-[#769186]">{t('Waiting', 'በተራ')}</p>
               <p className="text-xl font-semibold text-[#F1F7F4] tabular-nums mt-0.5">
                 {station.waitingCount}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#769186]">Est. Wait</p>
+              <p className="text-xs text-[#769186]">{t('Est. Wait', 'ግምታዊ ቆይታ')}</p>
               <p className="text-xl font-semibold text-[#F1F7F4] tabular-nums mt-0.5">
-                {isClosed ? '—' : estWait === 0 ? '<5 min' : `${estWait} min`}
+                {isClosed
+                  ? '—'
+                  : estWait === 0
+                    ? t('<5 min', '<5 ደቂቃ')
+                    : `${estWait} ${t('min', 'ደቂቃ')}`}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#769186]">Now Serving</p>
+              <p className="text-xs text-[#769186]">{t('Now Serving', 'አሁን የሚስተናገድ')}</p>
               <p className="text-lg font-mono font-semibold text-[#10B981] tabular-nums mt-1">
                 {station.nowServingToken}
               </p>
@@ -216,7 +288,9 @@ export function StationDetailSheet({
 
           <div className="flex items-center gap-1.5 text-xs text-[#769186]">
             <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Updated {formatRelativeMinutes(station.updatedAt)}</span>
+            <span>
+              {t('Updated', 'የተዘመነው')} {formatRelativeMinutes(station.updatedAt)}
+            </span>
           </div>
 
           {/* Vehicle & Liter Request */}
@@ -227,7 +301,7 @@ export function StationDetailSheet({
                   htmlFor="sheet-vehicle-select"
                   className="block text-xs font-medium text-[#A6BEB4]"
                 >
-                  Select vehicle plate
+                  {t('Select vehicle plate', 'የተሽከርካሪ ሰሌዳ ይምረጡ')}
                 </label>
                 <select
                   id="sheet-vehicle-select"
@@ -237,7 +311,7 @@ export function StationDetailSheet({
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.plateNumber} — {v.label}
+                      {v.plateNumber} — {v.label} ({getVehicleTypeLabel(v.vehicleType, lang)})
                     </option>
                   ))}
                 </select>
@@ -245,7 +319,9 @@ export function StationDetailSheet({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[#A6BEB4]">Requested benzine</span>
+                  <span className="font-medium text-[#A6BEB4]">
+                    {t('Requested benzine', 'የሚፈለግ ቤንዚን')}
+                  </span>
                   <span className="font-mono text-[#F1F7F4] tabular-nums">{liters} L</span>
                 </div>
                 <div className="grid grid-cols-4 gap-2">
@@ -275,7 +351,7 @@ export function StationDetailSheet({
               }}
               className="w-full min-h-[44px] rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#10B981] font-medium hover:border-[#10B981] transition-colors cursor-pointer"
             >
-              Add your vehicle plate in Profile
+              {t('Add your vehicle plate in Profile', 'በመገለጫ ውስጥ ሰሌዳ ያስገቡ')}
             </button>
           )}
 
@@ -298,7 +374,7 @@ export function StationDetailSheet({
                     }}
                     className="text-[#10B981] font-medium hover:underline cursor-pointer"
                   >
-                    View active token
+                    {t('View active token', 'ንቁ ቶከን ይመልከቱ')}
                   </button>
                 ) : null}
               </div>
@@ -319,12 +395,17 @@ export function StationDetailSheet({
             className="w-full min-h-[48px] rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             {joining
-              ? 'Issuing digital token...'
+              ? t('Issuing digital token...', 'ዲጂታል ቶከን እየወጣ ነው...')
               : canJoin
-                ? `Join Queue · Position #${station.waitingCount + 1}`
+                ? t(
+                    `Join Queue · Position #${station.waitingCount + 1}`,
+                    `ተራ ይያዙ · ቦታ #${station.waitingCount + 1}`,
+                  )
                 : isQuotaLocked
-                  ? 'Daily Quota Locked (0/1 Remaining)'
-                  : 'Queue Unavailable'}
+                  ? t('Daily Quota Locked (0/1 Remaining)', 'የቀን ኮታ ተቆልፏል (0/1)')
+                  : !vehicleAllowed
+                    ? t('Vehicle Type Not Accepted', 'ይህ ተሽከርካሪ አይፈቀድም')
+                    : t('Queue Unavailable', 'ተራ አይገኝም')}
           </button>
         </div>
       </div>

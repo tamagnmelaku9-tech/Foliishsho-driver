@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { QueueTicket, RefillLogEntry } from '../types';
-import { formatEatDateTime } from '../lib/eatTime';
+import { useLanguage } from '../lib/i18n';
 import { Search } from 'lucide-react';
 
 interface HistoryViewProps {
@@ -9,6 +9,7 @@ interface HistoryViewProps {
 }
 
 export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
+  const { t } = useLanguage();
   const [section, setSection] = useState<'refills' | 'tickets'>('refills');
   const [search, setSearch] = useState('');
 
@@ -29,11 +30,11 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
   const filteredTickets = useMemo(
     () =>
       tickets.filter(
-        (t) =>
+        (ticket) =>
           !q ||
-          t.stationName.toLowerCase().includes(q) ||
-          t.plateNumber.toLowerCase().includes(q) ||
-          t.tokenCode.toLowerCase().includes(q),
+          ticket.stationName.toLowerCase().includes(q) ||
+          ticket.plateNumber.toLowerCase().includes(q) ||
+          ticket.tokenCode.toLowerCase().includes(q),
       ),
     [tickets, q],
   );
@@ -43,17 +44,37 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
     [refillLogs],
   );
 
+  const statusLabel = (status: QueueTicket['status']) => {
+    switch (status) {
+      case 'queued':
+        return t('Queued', 'በተራ ላይ');
+      case 'called':
+        return t('Called', 'ተጠርቷል');
+      case 'checked_in':
+        return t('Checked In', 'ገብቷል');
+      case 'completed':
+        return t('Completed', 'ተጠናቋል');
+      case 'cancelled':
+        return t('Cancelled', 'ተሰርዟል');
+      case 'no_show':
+        return t('No Show', 'አልተገኘም');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl md:text-3xl font-semibold text-[#F1F7F4]">
-            Refill History
+            {t('Refill History', 'የመሙላት ታሪክ')}
           </h1>
           <p className="text-sm text-[#A6BEB4]">
-            {refillLogs.length} completed refills ·{' '}
-            <span className="font-mono text-[#F1F7F4] tabular-nums">{totalLiters} L</span> recorded
-            (EAT timestamps)
+            {t(
+              `${refillLogs.length} completed refills · `,
+              `${refillLogs.length} የተጠናቀቁ መሙላቶች · `,
+            )}
+            <span className="font-mono text-[#F1F7F4] tabular-nums">{totalLiters} L</span>{' '}
+            {t('recorded', 'ተመዝግቧል')}
           </p>
         </div>
 
@@ -68,7 +89,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
                   : 'text-[#769186] hover:text-[#F1F7F4]'
               }`}
             >
-              Completed Refills
+              {t('Completed Refills', 'የተጠናቀቁ መሙላቶች')}
             </button>
             <button
               type="button"
@@ -79,7 +100,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
                   : 'text-[#769186] hover:text-[#F1F7F4]'
               }`}
             >
-              All Queue Tokens
+              {t('All Queue Tokens', 'ሁሉም የተራ ቶከኖች')}
             </button>
           </div>
 
@@ -92,7 +113,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search plate or station..."
+              placeholder={t('Search plate or station...', 'ታርጋ ወይም ማደያ ፈልግ...')}
               className="w-full sm:w-56 min-h-[44px] pl-10 pr-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
             />
           </div>
@@ -103,18 +124,18 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
         {section === 'refills' ? (
           filteredRefills.length === 0 ? (
             <p className="p-8 text-sm text-[#769186] text-center">
-              No completed refills match your search.
+              {t('No completed refills match your search.', 'ከፍለጋዎ ጋር የሚዛመድ የተጠናቀቀ መሙላት የለም።')}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#243E34] text-xs font-medium text-[#769186]">
-                    <th className="py-3.5 px-5">Token</th>
-                    <th className="py-3.5 px-5">Station</th>
-                    <th className="py-3.5 px-5">Plate</th>
-                    <th className="py-3.5 px-5 text-right">Liters</th>
-                    <th className="py-3.5 px-5 text-right">Completed (EAT)</th>
+                    <th className="py-3.5 px-5">{t('Token', 'ቶከን')}</th>
+                    <th className="py-3.5 px-5">{t('Station', 'ማደያ')}</th>
+                    <th className="py-3.5 px-5">{t('Plate', 'ታርጋ')}</th>
+                    <th className="py-3.5 px-5 text-right">{t('Liters', 'ሊትር')}</th>
+                    <th className="py-3.5 px-5 text-right">{t('Date', 'ቀን')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#243E34] text-sm">
@@ -133,7 +154,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
                         {log.liters} L
                       </td>
                       <td className="py-4 px-5 text-[#769186] text-right whitespace-nowrap tabular-nums">
-                        {formatEatDateTime(log.completedAt)}
+                        {log.dateKey}
                       </td>
                     </tr>
                   ))}
@@ -143,47 +164,47 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
           )
         ) : filteredTickets.length === 0 ? (
           <p className="p-8 text-sm text-[#769186] text-center">
-            No queue tokens found.
+            {t('No queue tokens found.', 'ምንም የተራ ቶከን አልተገኘም።')}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#243E34] text-xs font-medium text-[#769186]">
-                  <th className="py-3.5 px-5">Token</th>
-                  <th className="py-3.5 px-5">Station</th>
-                  <th className="py-3.5 px-5">Plate</th>
-                  <th className="py-3.5 px-5">Status</th>
-                  <th className="py-3.5 px-5 text-right">Created (EAT)</th>
+                  <th className="py-3.5 px-5">{t('Token', 'ቶከን')}</th>
+                  <th className="py-3.5 px-5">{t('Station', 'ማደያ')}</th>
+                  <th className="py-3.5 px-5">{t('Plate', 'ታርጋ')}</th>
+                  <th className="py-3.5 px-5">{t('Status', 'ሁኔታ')}</th>
+                  <th className="py-3.5 px-5 text-right">{t('Date', 'ቀን')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#243E34] text-sm">
-                {filteredTickets.map((t) => (
-                  <tr key={t.id} className="hover:bg-[#1C3229]/60 transition-colors">
+                {filteredTickets.map((ticket) => (
+                  <tr key={ticket.id} className="hover:bg-[#1C3229]/60 transition-colors">
                     <td className="py-4 px-5 font-mono text-[#F1F7F4] tabular-nums whitespace-nowrap">
-                      #{t.tokenCode}
+                      #{ticket.tokenCode}
                     </td>
                     <td className="py-4 px-5 text-[#F1F7F4] min-w-[220px]">
-                      {t.stationName}
+                      {ticket.stationName}
                     </td>
                     <td className="py-4 px-5 font-mono text-[#A6BEB4] tabular-nums whitespace-nowrap">
-                      {t.plateNumber}
+                      {ticket.plateNumber}
                     </td>
                     <td className="py-4 px-5 whitespace-nowrap">
                       <span
                         className={
-                          t.status === 'completed'
+                          ticket.status === 'completed'
                             ? 'text-[#10B981]'
-                            : t.status === 'cancelled' || t.status === 'no_show'
+                            : ticket.status === 'cancelled' || ticket.status === 'no_show'
                               ? 'text-[#F43F5E]'
                               : 'text-[#F59E0B]'
                         }
                       >
-                        {t.status.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                        {statusLabel(ticket.status)}
                       </span>
                     </td>
                     <td className="py-4 px-5 text-[#769186] text-right whitespace-nowrap tabular-nums">
-                      {formatEatDateTime(t.createdAt)}
+                      {ticket.dateKey}
                     </td>
                   </tr>
                 ))}

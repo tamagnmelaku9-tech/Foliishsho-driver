@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  BellRing,
+  Car,
   ChevronRight,
   Clock,
   MapPin,
   Search,
   Ticket,
+  X,
 } from 'lucide-react';
+import {
+  ALL_VEHICLE_TYPES,
+  formatAllowedVehiclesText,
+  useLanguage,
+} from './lib/i18n';
 import {
   ADMIN_EMAIL,
   loadFirebaseClient,
@@ -19,9 +27,7 @@ import {
   type FirebaseClientBundle,
 } from './lib/firebase';
 import {
-  formatEatClock,
   formatRelativeMinutes,
-  getCountdownToMidnightEat,
   getEatDateKey,
 } from './lib/eatTime';
 import {
@@ -116,17 +122,27 @@ function saveLocalSnapshot(snapshot: LocalSnapshot) {
 }
 
 export default function App() {
+  const { lang, t } = useLanguage();
   const initialLocal = useMemo(() => loadLocalSnapshot(), []);
 
   const fbRef = useRef<FirebaseClientBundle | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const skipBroadcastRef = useRef(false);
+  const notified10MinRef = useRef<Set<string>>(new Set());
 
   const [fbReady, setFbReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const [notifPermission, setNotifPermission] = useState<
+    'default' | 'granted' | 'denied' | 'unsupported'
+  >(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return Notification.permission;
+  });
+  const [dismissed10MinTicketId, setDismissed10MinTicketId] = useState<string | null>(null);
 
   const [role, setRole] = useState<AppRole>('entry');
   const [activeTab, setActiveTab] = useState<DriverTab>('stations');
@@ -154,9 +170,9 @@ export default function App() {
     user && user.emailVerified && user.email === ADMIN_EMAIL,
   );
 
-  // Tick every second for accurate EAT clock & midnight reset countdown
+  // Refresh every 15s for wait-time / 10-minute alert checks & relative timestamps
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
+    const id = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -327,6 +343,14 @@ export default function App() {
               corridor: (data.corridor || 'central') as StationCorridor,
               mapX: Number(data.mapX ?? 50),
               mapY: Number(data.mapY ?? 50),
+              allowedVehicleTypes: Array.isArray(data.allowedVehicleTypes)
+                ? (data.allowedVehicleTypes.filter((v: unknown) =>
+                    typeof v === 'string' && ALL_VEHICLE_TYPES.includes(v as VehicleType),
+                  ) as VehicleType[])
+                : undefined,
+              vehicleAnnouncement: data.vehicleAnnouncement
+                ? String(data.vehicleAnnouncement)
+                : undefined,
               updatedAt: timestampToIso(data.updatedAt),
             };
           });
@@ -528,8 +552,6 @@ export default function App() {
   }, []);
 
   const todayEat = getEatDateKey(now);
-  const eatClock = formatEatClock(now);
-  const countdown = getCountdownToMidnightEat(now);
 
   const phoneLookup = useMemo(
     () => ({
@@ -571,6 +593,98 @@ export default function App() {
       ) || null,
     [tickets, todayEat, user?.uid],
   );
+
+  // Dynamic remaining wait minutes for active driver ticket (drives 10-minute alert)
+  const activeRemainingMinutes = useMemo(() => {
+    if (!activeTicket) return null;
+    if (
+      activeTicket.status === 'called' ||
+      activeTicket.status === 'checked_in' ||
+      activeTicket.status === 'refueling'
+    ) {
+      return 0;
+    }
+    const st = stations.find((s) => s.id === activeTicket.stationId);
+    const avgMin = st?.avgServiceMinutes ?? 4;
+    const aheadCount = tickets.filter(
+      (tk) =>
+        tk.stationId === activeTicket.stationId &&
+        tk.dateKey === todayEat &&
+        tk.id !== activeTicket.id &&
+        (tk.status === 'queued' || tk.status === 'called' || tk.status === 'checked_in') &&
+        tk.position < activeTicket.position,
+    ).length;
+    const elapsedMin = Math.max(
+      0,
+      Math.floor((now.getTime() - new Date(activeTicket.createdAt).getTime()) / 60000),
+    );
+    const estFromTicket = Math.max(0, activeTicket.estimatedWaitMinutes - elapsedMin);
+    if (aheadCount > 0) {
+      return Math.min(estFromTicket, aheadCount * avgMin);
+    }
+    return estFromTicket;
+  }, [activeTicket, stations, tickets, todayEat, now]);
+
+  const handleEnableNotifications = useCallback(async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      showToast(t('Notifications are not supported in this browser.', 'ይህ ብራውዘር ማሳወቂያ አይደግፍም።'));
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+      if (result === 'granted') {
+        showToast(t('10-minute queue alert enabled.', 'የ10 ደቂቃ ማሳወቂያ ተከፍቷል።'));
+      } else {
+        showToast(t('Allow notifications in browser settings for alerts.', 'ማሳወቂያን በብራውዘር ቅንብሮች ይፍቀዱ።'));
+      }
+    } catch {
+      showToast(t('Unable to enable notifications here.', 'ማሳወቂያ ማብራት አልተቻለም።'));
+    }
+  }, [showToast, t]);
+
+  // Fire 10-minute notification once per ticket when remaining wait <= 10 min or called
+  useEffect(() => {
+    if (!activeTicket || activeRemainingMinutes === null) return;
+    const shouldAlert =
+      (activeTicket.status === 'queued' && activeRemainingMinutes <= 10) ||
+      activeTicket.status === 'called';
+    if (!shouldAlert) return;
+
+    const alertKey = `${activeTicket.id}_${activeTicket.status === 'called' ? 'called' : '10m'}`;
+    if (notified10MinRef.current.has(alertKey)) return;
+    notified10MinRef.current.add(alertKey);
+
+    const title =
+      activeTicket.status === 'called'
+        ? t('Your turn is called!', 'ተራዎ ተጠርቷል!')
+        : t(
+            `About ${activeRemainingMinutes} min left`,
+            `ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል`,
+          );
+    const body = t(
+      `Token #${activeTicket.tokenCode} at ${activeTicket.stationName}. Please head to the station.`,
+      `ቶከን #${activeTicket.tokenCode} በ${activeTicket.stationName}። እባክዎ ወደ ማደያው ይቅረቡ።`,
+    );
+
+    showToast(`${title} · #${activeTicket.tokenCode}`);
+    try {
+      navigator.vibrate?.([200, 100, 200]);
+    } catch {
+      // Vibration unavailable
+    }
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      try {
+        new Notification(title, { body, tag: alertKey });
+      } catch {
+        // Notification blocked in restricted iframe
+      }
+    }
+  }, [activeTicket, activeRemainingMinutes, showToast, t]);
 
   const activeStation = useMemo(
     () => stations.find((s) => s.id === activeStationId) || null,
@@ -800,6 +914,26 @@ export default function App() {
 
   const handleCancelTicket = async (ticket: QueueTicket) => {
     const nowIso = new Date().toISOString();
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === ticket.id
+          ? { ...tk, status: 'cancelled', cancelledAt: nowIso, updatedAt: nowIso }
+          : tk,
+      ),
+    );
+    const st = stations.find((s) => s.id === ticket.stationId);
+    if (st) {
+      const updatedSt: FuelStation = {
+        ...st,
+        waitingCount: Math.max(0, st.waitingCount - 1),
+        updatedAt: nowIso,
+      };
+      setStations((prev) => prev.map((s) => (s.id === st.id ? updatedSt : s)));
+      if (isAdminUser) {
+        await persistStationCloud(updatedSt);
+      }
+    }
+
     const bundle = fbRef.current;
     if (user && bundle) {
       const { db, fs } = bundle;
@@ -810,25 +944,15 @@ export default function App() {
           updatedAt: fs.serverTimestamp(),
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `queueTickets/${ticket.id}`);
+        logFirestoreWarning(err, OperationType.UPDATE, `queueTickets/${ticket.id}`);
       }
-    } else {
-      setTickets((prev) =>
-        prev.map((t) =>
-          t.id === ticket.id
-            ? { ...t, status: 'cancelled', cancelledAt: nowIso, updatedAt: nowIso }
-            : t,
-        ),
-      );
-      setStations((prev) =>
-        prev.map((s) =>
-          s.id === ticket.stationId
-            ? { ...s, waitingCount: Math.max(0, s.waitingCount - 1), updatedAt: nowIso }
-            : s,
-        ),
-      );
     }
-    showToast(`Token #${ticket.tokenCode} cancelled.`);
+    showToast(
+      t(
+        `Token #${ticket.tokenCode} cancelled.`,
+        `ቶከን #${ticket.tokenCode} ተሰርዟል።`,
+      ),
+    );
   };
 
   const handleUpdateProfile = async (fullName: string, phone: string) => {
@@ -952,6 +1076,12 @@ export default function App() {
           corridor: next.corridor,
           mapX: next.mapX,
           mapY: next.mapY,
+          ...(next.allowedVehicleTypes !== undefined
+            ? { allowedVehicleTypes: next.allowedVehicleTypes }
+            : {}),
+          ...(next.vehicleAnnouncement !== undefined
+            ? { vehicleAnnouncement: next.vehicleAnnouncement }
+            : {}),
           updatedAt: fs.serverTimestamp(),
         },
         { merge: true },
@@ -986,6 +1116,28 @@ export default function App() {
     setStations((prev) => prev.map((s) => (s.id === station.id ? updated : s)));
     await persistStationCloud(updated);
     showToast(`Benzine updated to ${status.toUpperCase()}.`);
+  };
+
+  const handleUpdateStationVehicles = async (
+    station: FuelStation,
+    allowedVehicleTypes: VehicleType[],
+    announcement: string,
+  ) => {
+    const nowIso = new Date().toISOString();
+    const updated: FuelStation = {
+      ...station,
+      allowedVehicleTypes,
+      vehicleAnnouncement: announcement,
+      updatedAt: nowIso,
+    };
+    setStations((prev) => prev.map((s) => (s.id === station.id ? updated : s)));
+    await persistStationCloud(updated);
+    showToast(
+      t(
+        `Vehicle announcement sent to drivers (${formatAllowedVehiclesText(allowedVehicleTypes, lang)}).`,
+        `የተሽከርካሪ ማስታወቂያ ለአሽከርካሪዎች ተልኳል (${formatAllowedVehiclesText(allowedVehicleTypes, lang)})።`,
+      ),
+    );
   };
 
   const handleUpdateTicketStatus = async (
@@ -1223,7 +1375,6 @@ export default function App() {
         openStationsCount={openCount}
         benzineReadyCount={benzineReadyCount}
         totalActiveQueue={totalActiveQueue}
-        eatClock={eatClock}
         onSelectRole={(selected) => setRole(selected)}
       />
     );
@@ -1252,11 +1403,12 @@ export default function App() {
             quotas={quotas}
             refillLogs={refillLogs}
             phoneLookup={phoneLookup}
-            eatClock={eatClock}
             onToggleStationOpen={handleToggleStationOpen}
             onChangeBenzineStatus={handleChangeBenzineStatus}
+            onUpdateStationVehicles={handleUpdateStationVehicles}
             onCallNextDriver={handleCallNextDriver}
             onUpdateTicketStatus={handleUpdateTicketStatus}
+            onCancelTicket={handleCancelTicket}
             onCompleteRefill={handleCompleteRefill}
             onOverrideQuota={handleOverrideQuota}
           />
@@ -1303,6 +1455,50 @@ export default function App() {
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-24 md:pb-14 space-y-6 md:space-y-8">
+        {/* Global 10-minute alert banner in Driver view */}
+        {activeTicket &&
+        activeRemainingMinutes !== null &&
+        ((activeTicket.status === 'queued' && activeRemainingMinutes <= 10) ||
+          activeTicket.status === 'called') &&
+        dismissed10MinTicketId !== activeTicket.id ? (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 p-4 rounded-2xl bg-[#F59E0B]/15 border border-[#F59E0B]/60 text-[#FCD34D]"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('token')}
+              className="flex items-start gap-3 text-left flex-1 cursor-pointer"
+            >
+              <BellRing className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-0.5">
+                <p className="text-sm font-semibold">
+                  {activeTicket.status === 'called'
+                    ? t('Your turn has been called!', 'ተራዎ ተጠርቷል!')
+                    : t(
+                        `10-min reminder: about ${activeRemainingMinutes} min left for #${activeTicket.tokenCode}`,
+                        `ማሳሰቢያ፡ ለቶከን #${activeTicket.tokenCode} ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል`,
+                      )}
+                </p>
+                <p className="text-xs text-[#FDE68A]/90">
+                  {t(
+                    `Tap to open your pass at ${activeTicket.stationName}.`,
+                    `ቶከንዎን ለመክፈት እዚህ ይጫኑ — ${activeTicket.stationName}።`,
+                  )}
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              aria-label={t('Dismiss notification', 'ማሳወቂያውን ዝጋ')}
+              onClick={() => setDismissed10MinTicketId(activeTicket.id)}
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-[#F59E0B]/20 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
         {activeTab === 'stations' ? (
           <>
             <section className="relative rounded-2xl overflow-hidden border border-[#243E34] bg-[#111E19]">
@@ -1315,10 +1511,13 @@ export default function App() {
               <div className="absolute inset-0 bg-gradient-to-r from-[#0B1411]/95 via-[#0B1411]/72 to-[#0B1411]/25" />
               <div className="absolute inset-0 p-6 md:p-8 flex flex-col justify-end md:justify-center max-w-2xl space-y-3">
                 <p className="text-xs font-medium text-[#10B981]">
-                  Hawassa Driver Portal · {eatClock} EAT
+                  {t('Hawassa Driver Portal', 'የሀዋሳ አሽከርካሪ ገጽ')}
                 </p>
                 <h1 className="text-2xl md:text-4xl font-bold text-[#F1F7F4] leading-tight tracking-tight">
-                  Check live fuel queues across Hawassa before you drive.
+                  {t(
+                    'Check live fuel queues across Hawassa before you drive.',
+                    'ከመንዳትዎ በፊት የሀዋሳን የነዳጅ ተራ ይመልከቱ።',
+                  )}
                 </h1>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   {activeTicket ? (
@@ -1328,7 +1527,10 @@ export default function App() {
                       className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] transition-colors cursor-pointer"
                     >
                       <Ticket className="w-4 h-4" aria-hidden="true" />
-                      Open Token #{activeTicket.tokenCode}
+                      {t(
+                        `Open Token #${activeTicket.tokenCode}`,
+                        `ቶከን #${activeTicket.tokenCode} ክፈት`,
+                      )}
                     </button>
                   ) : shortestWaitStation ? (
                     <button
@@ -1336,7 +1538,10 @@ export default function App() {
                       onClick={() => setActiveStationId(shortestWaitStation.id)}
                       className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] transition-colors cursor-pointer"
                     >
-                      Shortest Wait · {shortestWaitStation.waitingCount} ahead
+                      {t(
+                        `Shortest Wait · ${shortestWaitStation.waitingCount} ahead`,
+                        `አጭር ተራ · ${shortestWaitStation.waitingCount} ቀድመው`,
+                      )}
                     </button>
                   ) : null}
                 </div>
@@ -1345,29 +1550,31 @@ export default function App() {
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">Active Stations Open</p>
+                <p className="text-xs text-[#769186]">
+                  {t('Active Stations Open', 'ክፍት ማደያዎች')}
+                </p>
                 <p className="text-2xl md:text-3xl font-semibold text-[#F1F7F4] tabular-nums mt-1">
                   {openCount}
                   <span className="text-sm font-normal text-[#769186]"> / 15</span>
                 </p>
               </div>
               <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">Benzine Ready</p>
+                <p className="text-xs text-[#769186]">{t('Benzine Ready', 'ቤንዚን ዝግጁ')}</p>
                 <p className="text-2xl md:text-3xl font-semibold text-[#10B981] tabular-nums mt-1">
                   {benzineReadyCount}
                 </p>
               </div>
               <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">Open 24 Hours</p>
+                <p className="text-xs text-[#769186]">{t('Open 24 Hours', '24 ሰዓት ክፍት')}</p>
                 <p className="text-2xl md:text-3xl font-semibold text-[#F1F7F4] tabular-nums mt-1">
                   {open24hCount}
                 </p>
               </div>
               <div className="bg-[#172922] border border-[#243E34] rounded-2xl p-4 md:p-5">
-                <p className="text-xs text-[#769186]">Shortest Est. Wait</p>
+                <p className="text-xs text-[#769186]">{t('Shortest Est. Wait', 'አጭር ቆይታ')}</p>
                 <p className="text-2xl md:text-3xl font-semibold text-[#F1F7F4] tabular-nums mt-1">
                   {shortestWaitStation
-                    ? `${shortestWaitStation.waitingCount * shortestWaitStation.avgServiceMinutes} min`
+                    ? `${shortestWaitStation.waitingCount * shortestWaitStation.avgServiceMinutes} ${t('min', 'ደቂቃ')}`
                     : '—'}
                 </p>
               </div>
@@ -1376,8 +1583,6 @@ export default function App() {
             <QuotaBanner
               vehicle={selectedVehicle}
               quota={activeQuotaForVehicle}
-              eatClock={eatClock}
-              countdownFormatted={countdown.formatted}
               onManageVehicles={() => setActiveTab('profile')}
             />
 
@@ -1476,18 +1681,22 @@ export default function App() {
                   {visibleStations.map((st) => {
                     const estWait = st.waitingCount * st.avgServiceMinutes;
                     const stockText = !st.isOpen
-                      ? 'Closed'
+                      ? t('Closed', 'ዝግ')
                       : st.benzineStatus === 'available'
-                        ? 'Benzine Ready'
+                        ? t('Benzine Ready', 'ቤንዚን አለ')
                         : st.benzineStatus === 'low'
-                          ? 'Low Stock'
-                          : 'Out of Stock';
+                          ? t('Low Stock', 'ዝቅተኛ')
+                          : t('Out of Stock', 'አልቋል');
                     const stockClass =
                       !st.isOpen || st.benzineStatus === 'out'
                         ? 'text-[#F43F5E]'
                         : st.benzineStatus === 'low'
                           ? 'text-[#F59E0B]'
                           : 'text-[#10B981]';
+                    const isRestricted =
+                      Array.isArray(st.allowedVehicleTypes) &&
+                      st.allowedVehicleTypes.length > 0 &&
+                      st.allowedVehicleTypes.length < ALL_VEHICLE_TYPES.length;
 
                     return (
                       <button
@@ -1499,14 +1708,18 @@ export default function App() {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className={`font-medium ${stockClass}`}>{stockText}</span>
-                            <span className="text-[#769186]">{st.is24h ? '24h' : st.hours}</span>
+                            <span className="text-[#769186]">
+                              {st.is24h ? t('24h', '24 ሰዓት') : st.hours}
+                            </span>
                           </div>
 
                           <div>
                             <h3 className="text-[15px] font-semibold text-[#F1F7F4] leading-snug group-hover:text-[#10B981] transition-colors">
-                              {st.name}
+                              {lang === 'am' && st.amharicName ? st.amharicName : st.name}
                             </h3>
-                            {st.amharicName ? (
+                            {lang === 'am' && st.amharicName ? (
+                              <p className="text-xs text-[#A6BEB4] mt-0.5">{st.name}</p>
+                            ) : st.amharicName ? (
                               <p className="text-xs text-[#A6BEB4] mt-0.5">{st.amharicName}</p>
                             ) : null}
                           </div>
@@ -1523,26 +1736,40 @@ export default function App() {
                               </>
                             ) : null}
                           </div>
+
+                          <div
+                            className={`flex items-start gap-1.5 text-xs pt-0.5 ${
+                              isRestricted ? 'text-[#FCD34D]' : 'text-[#769186]'
+                            }`}
+                          >
+                            <Car className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span className="leading-snug">
+                              {formatAllowedVehiclesText(st.allowedVehicleTypes, lang)}
+                              {st.vehicleAnnouncement ? ` · ${st.vehicleAnnouncement}` : ''}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="pt-3.5 border-t border-[#243E34] flex items-center justify-between gap-3">
                           <div className="flex items-center gap-4 text-xs">
                             <div>
-                              <span className="text-[#769186] block">Queue</span>
+                              <span className="text-[#769186] block">{t('Queue', 'ተራ')}</span>
                               <span className="text-sm font-mono font-semibold text-[#F1F7F4] tabular-nums">
                                 {st.isOpen ? st.waitingCount : '—'}
                               </span>
                             </div>
                             <div>
-                              <span className="text-[#769186] block">Est. Wait</span>
+                              <span className="text-[#769186] block">
+                                {t('Est. Wait', 'ቆይታ')}
+                              </span>
                               <span className="text-sm font-mono font-semibold text-[#F1F7F4] tabular-nums">
                                 {!st.isOpen || st.benzineStatus === 'out'
                                   ? '—'
-                                  : `${estWait} min`}
+                                  : `${estWait} ${t('min', 'ደቂቃ')}`}
                               </span>
                             </div>
                             <div>
-                              <span className="text-[#769186] block">Serving</span>
+                              <span className="text-[#769186] block">{t('Serving', 'አሁን')}</span>
                               <span className="text-sm font-mono font-semibold text-[#10B981] tabular-nums">
                                 {st.nowServingToken}
                               </span>
@@ -1557,7 +1784,9 @@ export default function App() {
 
                         <div className="flex items-center gap-1.5 text-[11px] text-[#769186] -mt-2">
                           <Clock className="w-3 h-3" aria-hidden="true" />
-                          <span>Updated {formatRelativeMinutes(st.updatedAt, now)}</span>
+                          <span>
+                            {t('Updated', 'የተዘመነው')} {formatRelativeMinutes(st.updatedAt, now)}
+                          </span>
                         </div>
                       </button>
                     );
@@ -1571,9 +1800,11 @@ export default function App() {
         {activeTab === 'token' ? (
           <TokenPassView
             activeTicket={activeTicket}
+            remainingMinutes={activeRemainingMinutes}
             stations={stations}
             quota={activeQuotaForVehicle}
-            countdownFormatted={countdown.formatted}
+            notifPermission={notifPermission}
+            onEnableNotifications={handleEnableNotifications}
             onCheckIn={handleCheckIn}
             onCancelTicket={handleCancelTicket}
             onBrowseStations={() => setActiveTab('stations')}

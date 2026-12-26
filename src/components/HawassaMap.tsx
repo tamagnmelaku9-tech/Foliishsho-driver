@@ -1,4 +1,5 @@
 import type { FuelStation, StationCorridor } from '../types';
+import { useLanguage } from '../lib/i18n';
 
 interface HawassaMapProps {
   stations: FuelStation[];
@@ -7,12 +8,12 @@ interface HawassaMapProps {
   onSelectStation: (station: FuelStation) => void;
 }
 
-const CORRIDORS: { id: StationCorridor | 'all'; label: string }[] = [
-  { id: 'all', label: 'All areas' },
-  { id: 'north', label: 'Tikurwuha' },
-  { id: 'central', label: 'Piassa & Menaheria' },
-  { id: 'university', label: 'University Rd' },
-  { id: 'south', label: 'Dilla Rd' },
+const CORRIDORS: { id: StationCorridor | 'all'; en: string; am: string }[] = [
+  { id: 'all', en: 'All areas', am: 'ሁሉም አካባቢ' },
+  { id: 'north', en: 'Tikurwuha', am: 'ጥቁር ውሃ' },
+  { id: 'central', en: 'Piassa & Menaheria', am: 'ፒያሳ እና መናኸሪያ' },
+  { id: 'university', en: 'University Rd', am: 'ዩኒቨርሲቲ መንገድ' },
+  { id: 'south', en: 'Dilla Rd', am: 'ዲላ መንገድ' },
 ];
 
 export function HawassaMap({
@@ -21,13 +22,19 @@ export function HawassaMap({
   onSelectCorridor,
   onSelectStation,
 }: HawassaMapProps) {
+  const { t } = useLanguage();
   return (
     <div className="bg-[#172922] border border-[#243E34] rounded-2xl overflow-hidden flex flex-col">
       <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#243E34]">
         <div>
-          <h2 className="text-base font-semibold text-[#F1F7F4]">Hawassa Corridor Map</h2>
+          <h2 className="text-base font-semibold text-[#F1F7F4]">
+            {t('Hawassa Corridor Map', 'የሀዋሳ አካባቢ ካርታ')}
+          </h2>
           <p className="text-xs text-[#769186] mt-0.5">
-            Select a pin to check live queue or filter by corridor
+            {t(
+              'Select a pin to check live queue or filter by corridor',
+              'የቀጥታ ተራውን ለማየት ምልክት ይምረጡ ወይም በአካባቢ ያጣሩ',
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1 bg-[#111E19] p-1 rounded-xl">
@@ -44,7 +51,7 @@ export function HawassaMap({
                     : 'text-[#769186] hover:text-[#F1F7F4]'
                 }`}
               >
-                {c.label}
+                {t(c.en, c.am)}
               </button>
             );
           })}
@@ -189,15 +196,15 @@ export function HawassaMap({
         <div className="absolute bottom-3 left-3 flex items-center gap-3.5 text-[11px] text-[#A6BEB4] bg-[#0B1411]/88 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-[#243E34]">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#10B981]" aria-hidden="true" />
-            Benzine Ready
+            {t('Benzine Ready', 'ቤንዚን ዝግጁ')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#F59E0B]" aria-hidden="true" />
-            Low Stock
+            {t('Low Stock', 'በማለቅ ላይ')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#64748B]" aria-hidden="true" />
-            Closed / Out
+            {t('Closed / Out', 'ዝግ / አልቋል')}
           </span>
         </div>
       </div>

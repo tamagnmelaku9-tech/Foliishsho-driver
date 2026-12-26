@@ -8,6 +8,7 @@ import type {
 import { FIELD_LIMITS, VALIDATION_PATTERNS } from '../types';
 import { sanitizePlateKey } from '../data/hawassaStations';
 import { getEatDateKey } from '../lib/eatTime';
+import { ALL_VEHICLE_TYPES, getVehicleTypeLabel, useLanguage } from '../lib/i18n';
 import {
   Check,
   Car,
@@ -36,15 +37,6 @@ interface ProfileViewProps {
   onRemoveVehicle: (vehicleId: string) => Promise<void>;
 }
 
-const VEHICLE_TYPES: { id: VehicleType; label: string }[] = [
-  { id: 'sedan', label: 'Sedan' },
-  { id: 'suv', label: 'SUV' },
-  { id: 'bajaj', label: 'Bajaj' },
-  { id: 'minibus', label: 'Minibus' },
-  { id: 'pickup', label: 'Pickup' },
-  { id: 'motorcycle', label: 'Motorcycle' },
-];
-
 export function ProfileView({
   profile,
   vehicles,
@@ -62,6 +54,7 @@ export function ProfileView({
   onAddVehicle,
   onRemoveVehicle,
 }: ProfileViewProps) {
+  const { lang, t } = useLanguage();
   const [fullName, setFullName] = useState(profile.fullName);
   const [phone, setPhone] = useState(profile.phone);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -81,11 +74,16 @@ export function ProfileView({
     const trimmedName = fullName.trim().slice(0, FIELD_LIMITS.NAME_MAX);
     const trimmedPhone = phone.trim().slice(0, FIELD_LIMITS.PHONE_MAX);
     if (trimmedName.length < 2) {
-      setProfileError('Enter your full name.');
+      setProfileError(t('Enter your full name.', 'ሙሉ ስምዎን ያስገቡ።'));
       return;
     }
     if (!VALIDATION_PATTERNS.PHONE.test(trimmedPhone)) {
-      setProfileError('Enter a valid Ethiopian phone number (e.g. +251 91 612 4820).');
+      setProfileError(
+        t(
+          'Enter a valid Ethiopian phone number (e.g. +251 91 612 4820).',
+          'ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ (ለምሳሌ +251 91 612 4820)።',
+        ),
+      );
       return;
     }
     await onUpdateProfile(trimmedName, trimmedPhone);
@@ -100,11 +98,18 @@ export function ProfileView({
     const trimmedLabel = label.trim().slice(0, FIELD_LIMITS.VEHICLE_LABEL_MAX);
 
     if (!VALIDATION_PATTERNS.PLATE.test(normalizedPlate)) {
-      setVehicleError('Use uppercase letters, digits, or hyphens (e.g. SM 2-48192).');
+      setVehicleError(
+        t(
+          'Use uppercase letters, digits, or hyphens (e.g. SM 2-48192).',
+          'ትልቅ ፊደላት፣ ቁጥሮች ወይም ሰረዝ ይጠቀሙ (ለምሳሌ SM 2-48192)።',
+        ),
+      );
       return;
     }
     if (trimmedLabel.length < 2) {
-      setVehicleError('Add a short label such as Toyota Corolla.');
+      setVehicleError(
+        t('Add a short label such as Toyota Corolla.', 'አጭር ስም ያስገቡ (ለምሳሌ Toyota Corolla)።'),
+      );
       return;
     }
     setAddingVehicle(true);
@@ -113,7 +118,9 @@ export function ProfileView({
       setPlate('');
       setLabel('');
     } catch (err) {
-      setVehicleError(err instanceof Error ? err.message : 'Unable to save vehicle.');
+      setVehicleError(
+        err instanceof Error ? err.message : t('Unable to save vehicle.', 'ተሽከርካሪውን ማስቀመጥ አልተቻለም።'),
+      );
     } finally {
       setAddingVehicle(false);
     }
@@ -125,16 +132,21 @@ export function ProfileView({
       <div className="lg:col-span-5 space-y-6">
         <section className="bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-5">
           <div>
-            <h1 className="text-xl font-semibold text-[#F1F7F4]">Driver Profile</h1>
+            <h1 className="text-xl font-semibold text-[#F1F7F4]">
+              {t('Driver Profile', 'የሾፌር መገለጫ')}
+            </h1>
             <p className="text-xs text-[#769186] mt-1">
-              Used when reserving queue tokens at Hawassa stations.
+              {t(
+                'Used when reserving queue tokens at Hawassa stations.',
+                'በሀዋሳ ማደያዎች የተራ ቶከን ሲወስዱ ጥቅም ላይ ይውላል።',
+              )}
             </p>
           </div>
 
           <form onSubmit={handleProfileSave} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="driver-name" className="text-xs font-medium text-[#A6BEB4]">
-                Full name
+                {t('Full name', 'ሙሉ ስም')}
               </label>
               <input
                 id="driver-name"
@@ -148,7 +160,7 @@ export function ProfileView({
 
             <div className="space-y-1.5">
               <label htmlFor="driver-phone" className="text-xs font-medium text-[#A6BEB4]">
-                Phone number
+                {t('Phone number', 'ስልክ ቁጥር')}
               </label>
               <input
                 id="driver-phone"
@@ -173,27 +185,37 @@ export function ProfileView({
               {profileSaved ? (
                 <>
                   <Check className="w-4 h-4" aria-hidden="true" />
-                  Saved
+                  {t('Saved', 'ተቀምጧል')}
                 </>
               ) : (
-                'Save driver details'
+                t('Save driver details', 'የሾፌር መረጃ አስቀምጥ')
               )}
             </button>
           </form>
         </section>
 
         <section className="bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-4">
-          <h2 className="text-base font-semibold text-[#F1F7F4]">Cloud Sync Account</h2>
+          <h2 className="text-base font-semibold text-[#F1F7F4]">
+            {t('Cloud Sync Account', 'የክላውድ መለያ')}
+          </h2>
           <p className="text-sm text-[#A6BEB4] leading-relaxed">
             {isSignedIn
-              ? `Signed in as ${authEmail || 'driver'}. Your profile, vehicles, and queue tokens sync across devices.`
-              : 'Currently saving locally on this device. Sign in or create an account with Google or Email to sync your queue tokens across devices in real time.'}
+              ? t(
+                  `Signed in as ${authEmail || 'driver'}. Your profile, vehicles, and queue tokens sync across devices.`,
+                  `እንደ ${authEmail || 'ሾፌር'} ገብተዋል። መገለጫዎ፣ ተሽከርካሪዎችዎ እና የተራ ቶከኖችዎ በስልኮች መካከል ይመሳሰላሉ።`,
+                )
+              : t(
+                  'Currently saving locally on this device. Sign in or create an account with Google or Email to sync your queue tokens across devices in real time.',
+                  'አሁን በዚህ ስልክ ላይ ብቻ እየተቀመጠ ነው። በGoogle ወይም በኢሜይል በመግባት የተራ ቶከኖችዎን በቀጥታ ያመሳስሉ።',
+                )}
           </p>
           {isSignedIn && !emailVerified ? (
             <div className="rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-3.5 space-y-3">
               <p className="text-xs text-[#FCD34D] leading-relaxed">
-                Verify your email address to enable cloud saves. Check your inbox (and spam folder)
-                for the confirmation link, then sign back in or refresh.
+                {t(
+                  'Verify your email address to enable cloud saves. Check your inbox (and spam folder) for the confirmation link, then sign back in or refresh.',
+                  'የክላውድ ማስቀመጫን ለማንቃት ኢሜይልዎን ያረጋግጡ። የማረጋገጫ ሊንኩን በኢሜይልዎ (ወይም ስፓም) ውስጥ ይመልከቱ።',
+                )}
               </p>
               {onResendVerification ? (
                 <button
@@ -202,7 +224,7 @@ export function ProfileView({
                   className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-[#111E19] border border-[#F59E0B]/50 text-xs font-semibold text-[#FCD34D] hover:bg-[#F59E0B]/15 transition-colors cursor-pointer"
                 >
                   <MailCheck className="w-4 h-4" aria-hidden="true" />
-                  Resend verification email
+                  {t('Resend verification email', 'የማረጋገጫ ኢሜይል እንደገና ላክ')}
                 </button>
               ) : null}
             </div>
@@ -214,7 +236,7 @@ export function ProfileView({
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm font-medium text-[#A6BEB4] hover:text-[#F1F7F4] hover:border-[#325447] transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
-              Sign out
+              {t('Sign out', 'ውጣ')}
             </button>
           ) : (
             <button
@@ -224,7 +246,7 @@ export function ProfileView({
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#111E19] border border-[#10B981]/60 text-sm font-semibold text-[#10B981] hover:bg-[#10B981]/10 transition-colors cursor-pointer"
             >
               <LogIn className="w-4 h-4" aria-hidden="true" />
-              {authBusy ? 'Opening...' : 'Sign in / Sign up'}
+              {authBusy ? t('Opening...', 'በመክፈት ላይ...') : t('Sign in / Sign up', 'ግባ / ተመዝገብ')}
             </button>
           )}
         </section>
@@ -234,10 +256,14 @@ export function ProfileView({
       <div className="lg:col-span-7 space-y-6">
         <section className="bg-[#172922] border border-[#243E34] rounded-2xl overflow-hidden">
           <div className="px-6 py-5 border-b border-[#243E34]">
-            <h2 className="text-base font-semibold text-[#F1F7F4]">Registered Vehicles</h2>
+            <h2 className="text-base font-semibold text-[#F1F7F4]">
+              {t('Registered Vehicles', 'የተመዘገቡ ተሽከርካሪዎች')}
+            </h2>
             <p className="text-xs text-[#769186] mt-1">
-              Select the active plate used for your next station queue reservation. Each plate is
-              limited to 1 benzine refill per EAT day.
+              {t(
+                'Select the active plate used for your next station queue reservation. Each plate is limited to 1 benzine refill per day.',
+                'ለቀጣዩ የተራ መያዣዎ የሚጠቀሙትን ታርጋ ይምረጡ። እያንዳንዱ ታርጋ በቀን 1 ጊዜ ቤንዚን ብቻ መሙላት ይችላል።',
+              )}
             </p>
           </div>
 
@@ -276,7 +302,7 @@ export function ProfileView({
                         {v.plateNumber}
                       </p>
                       <p className="text-xs text-[#769186] truncate">
-                        {v.label} · {v.vehicleType}
+                        {v.label} · {getVehicleTypeLabel(v.vehicleType, lang)}
                       </p>
                     </div>
                   </button>
@@ -287,7 +313,7 @@ export function ProfileView({
                         isLocked ? 'text-[#F59E0B]' : 'text-[#10B981]'
                       }`}
                     >
-                      {isLocked ? '0/1 Locked' : '1/1 Eligible'}
+                      {isLocked ? t('0/1 Locked', '0/1 ተቆልፏል') : t('1/1 Eligible', '1/1 ዝግጁ')}
                     </span>
 
                     <button
@@ -299,14 +325,14 @@ export function ProfileView({
                           : 'bg-[#111E19] border border-[#243E34] text-[#A6BEB4] hover:text-[#F1F7F4]'
                       }`}
                     >
-                      {isSelected ? 'Active' : 'Use plate'}
+                      {isSelected ? t('Active', 'የተመረጠ') : t('Use plate', 'ታርጋውን ተጠቀም')}
                     </button>
 
                     {vehicles.length > 1 ? (
                       <button
                         type="button"
                         onClick={() => onRemoveVehicle(v.id)}
-                        aria-label={`Remove ${v.plateNumber}`}
+                        aria-label={t(`Remove ${v.plateNumber}`, `${v.plateNumber} አስወግድ`)}
                         className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#769186] hover:text-[#F43F5E] transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -321,11 +347,13 @@ export function ProfileView({
 
         {/* Add Vehicle Form */}
         <section className="bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-4">
-          <h3 className="text-base font-semibold text-[#F1F7F4]">Add Vehicle</h3>
+          <h3 className="text-base font-semibold text-[#F1F7F4]">
+            {t('Add Vehicle', 'ተሽከርካሪ ጨምር')}
+          </h3>
           <form onSubmit={handleAddVehicleSubmit} className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label htmlFor="new-plate" className="text-xs font-medium text-[#A6BEB4]">
-                License plate
+                {t('License plate', 'የሰሌዳ ቁጥር')}
               </label>
               <input
                 id="new-plate"
@@ -340,7 +368,7 @@ export function ProfileView({
 
             <div className="space-y-1.5">
               <label htmlFor="new-vehicle-type" className="text-xs font-medium text-[#A6BEB4]">
-                Vehicle type
+                {t('Vehicle type', 'የተሽከርካሪ አይነት')}
               </label>
               <select
                 id="new-vehicle-type"
@@ -348,9 +376,9 @@ export function ProfileView({
                 onChange={(e) => setVehicleType(e.target.value as VehicleType)}
                 className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] focus:border-[#10B981] outline-none"
               >
-                {VEHICLE_TYPES.map((vt) => (
-                  <option key={vt.id} value={vt.id}>
-                    {vt.label}
+                {ALL_VEHICLE_TYPES.map((vt) => (
+                  <option key={vt} value={vt}>
+                    {getVehicleTypeLabel(vt, lang)}
                   </option>
                 ))}
               </select>
@@ -358,13 +386,13 @@ export function ProfileView({
 
             <div className="sm:col-span-2 space-y-1.5">
               <label htmlFor="new-vehicle-label" className="text-xs font-medium text-[#A6BEB4]">
-                Label / model
+                {t('Label / model', 'ስም / ሞዴል')}
               </label>
               <input
                 id="new-vehicle-label"
                 type="text"
                 maxLength={FIELD_LIMITS.VEHICLE_LABEL_MAX}
-                placeholder="e.g. Hyundai Accent White"
+                placeholder={t('e.g. Hyundai Accent White', 'ለምሳሌ Hyundai Accent ነጭ')}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
@@ -384,7 +412,7 @@ export function ProfileView({
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-50 transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                {addingVehicle ? 'Adding...' : 'Add vehicle'}
+                {addingVehicle ? t('Adding...', 'በመጨመር ላይ...') : t('Add vehicle', 'ተሽከርካሪ ጨምር')}
               </button>
             </div>
           </form>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type {
   BenzineStatus,
   CoordinatorTab,
@@ -6,15 +6,24 @@ import type {
   FuelStation,
   QueueTicket,
   RefillLogEntry,
+  VehicleType,
 } from '../types';
-import { formatEatDateTime, formatEatTime, getEatDateKey } from '../lib/eatTime';
+import { getEatDateKey } from '../lib/eatTime';
 import {
+  ALL_VEHICLE_TYPES,
+  formatAllowedVehiclesText,
+  getVehicleTypeLabel,
+  useLanguage,
+} from '../lib/i18n';
+import {
+  Car,
   CheckCircle2,
   Fuel,
   Lock,
   Megaphone,
   Power,
   Search,
+  Trash2,
   Unlock,
   UserCheck,
   X,
@@ -28,23 +37,22 @@ interface CoordinatorViewProps {
   quotas: DailyQuotaRecord[];
   refillLogs: RefillLogEntry[];
   phoneLookup: Record<string, string>;
-  eatClock: string;
   onToggleStationOpen: (station: FuelStation) => Promise<void>;
   onChangeBenzineStatus: (station: FuelStation, status: BenzineStatus) => Promise<void>;
+  onUpdateStationVehicles: (
+    station: FuelStation,
+    allowedVehicleTypes: VehicleType[],
+    announcement: string,
+  ) => Promise<void>;
   onCallNextDriver: (station: FuelStation) => Promise<void>;
   onUpdateTicketStatus: (
     ticket: QueueTicket,
     status: 'called' | 'checked_in' | 'refueling' | 'no_show',
   ) => Promise<void>;
+  onCancelTicket: (ticket: QueueTicket) => Promise<void>;
   onCompleteRefill: (ticket: QueueTicket) => Promise<void>;
   onOverrideQuota: (quota: DailyQuotaRecord, note: string) => Promise<void>;
 }
-
-const BENZINE_OPTIONS: { value: BenzineStatus; label: string }[] = [
-  { value: 'available', label: 'Available' },
-  { value: 'low', label: 'Low Stock' },
-  { value: 'out', label: 'Out of Stock' },
-];
 
 export function CoordinatorView({
   activeTab,
@@ -54,14 +62,16 @@ export function CoordinatorView({
   quotas,
   refillLogs,
   phoneLookup,
-  eatClock,
   onToggleStationOpen,
   onChangeBenzineStatus,
+  onUpdateStationVehicles,
   onCallNextDriver,
   onUpdateTicketStatus,
+  onCancelTicket,
   onCompleteRefill,
   onOverrideQuota,
 }: CoordinatorViewProps) {
+  const { lang, t } = useLanguage();
   const [selectedStationId, setSelectedStationId] = useState<string>(
     stations[0]?.id || 'total-menaheria',
   );
@@ -72,10 +82,58 @@ export function CoordinatorView({
   const [overrideTarget, setOverrideTarget] = useState<DailyQuotaRecord | null>(null);
   const [overrideNote, setOverrideNote] = useState('');
   const [overrideError, setOverrideError] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<QueueTicket | null>(null);
 
   const todayEat = getEatDateKey();
   const selectedStation =
     stations.find((s) => s.id === selectedStationId) || stations[0] || null;
+
+  const [selectedVehicleDraft, setSelectedVehicleDraft] = useState<VehicleType[]>(
+    selectedStation?.allowedVehicleTypes ?? [],
+  );
+  const [announcementDraft, setAnnouncementDraft] = useState(
+    selectedStation?.vehicleAnnouncement ?? '',
+  );
+
+  useEffect(() => {
+    setSelectedVehicleDraft(selectedStation?.allowedVehicleTypes ?? []);
+    setAnnouncementDraft(selectedStation?.vehicleAnnouncement ?? '');
+  }, [
+    selectedStation?.id,
+    selectedStation?.allowedVehicleTypes,
+    selectedStation?.vehicleAnnouncement,
+  ]);
+
+  const benzineOptions: { value: BenzineStatus; label: string }[] = [
+    { value: 'available', label: t('Available', 'አለ') },
+    { value: 'low', label: t('Low Stock', 'ዝቅተኛ') },
+    { value: 'out', label: t('Out of Stock', 'አልቋል') },
+  ];
+
+  const toggleDraftVehicle = (vt: VehicleType) => {
+    setSelectedVehicleDraft((prev) =>
+      prev.includes(vt) ? prev.filter((item) => item !== vt) : [...prev, vt],
+    );
+  };
+
+  const handleSaveVehicleAnnouncement = async () => {
+    if (!selectedStation) return;
+    await runAction(`vehicles-${selectedStation.id}`, () =>
+      onUpdateStationVehicles(
+        selectedStation,
+        selectedVehicleDraft,
+        announcementDraft.trim().slice(0, 160),
+      ),
+    );
+  };
+
+  const handleConfirmCancelTicket = async () => {
+    if (!cancelTarget) return;
+    await runAction(`cancel-${cancelTarget.id}`, async () => {
+      await onCancelTicket(cancelTarget);
+      setCancelTarget(null);
+    });
+  };
 
   const activeQueueForStation = useMemo(() => {
     if (!selectedStation) return [];
@@ -181,9 +239,9 @@ export function CoordinatorView({
       <div className="md:hidden grid grid-cols-3 gap-1 p-1 bg-[#111E19] border border-[#243E34] rounded-xl">
         {(
           [
-            { id: 'queue', label: 'Live Queue' },
-            { id: 'stations', label: 'Stations' },
-            { id: 'locks', label: 'Daily Locks' },
+            { id: 'queue', label: t('Live Queue', 'ቀጥታ ተራ') },
+            { id: 'stations', label: t('Stations', 'ማደያዎች') },
+            { id: 'locks', label: t('Daily Locks', 'መዝጊያዎች') },
           ] as { id: CoordinatorTab; label: string }[]
         ).map((tab) => (
           <button
@@ -208,15 +266,17 @@ export function CoordinatorView({
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-medium text-[#10B981]">
-                Coordinator Console · {eatClock} EAT
+                {t('Coordinator Console', 'የአስተባባሪ መቆጣጠሪያ')}
               </p>
               <h1 className="text-2xl md:text-3xl font-bold text-[#F1F7F4] tracking-tight">
-                {selectedStation.name}
+                {lang === 'am' && selectedStation.amharicName
+                  ? selectedStation.amharicName
+                  : selectedStation.name}
               </h1>
               <p className="text-xs text-[#769186]">
                 {selectedStation.area}
                 {selectedStation.plusCode ? ` · ${selectedStation.plusCode}` : ''} ·{' '}
-                {selectedStation.hours}
+                {selectedStation.is24h ? t('24h Open', '24 ሰዓት ክፍት') : selectedStation.hours}
               </p>
             </div>
 
@@ -225,7 +285,7 @@ export function CoordinatorView({
                 htmlFor="coord-station-select"
                 className="block text-xs font-medium text-[#A6BEB4] mb-1.5"
               >
-                Switch managed station
+                {t('Switch managed station', 'ማደያ ቀይር')}
               </label>
               <select
                 id="coord-station-select"
@@ -235,7 +295,8 @@ export function CoordinatorView({
               >
                 {stations.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.waitingCount} waiting)
+                    {lang === 'am' && s.amharicName ? s.amharicName : s.name} ({s.waitingCount}{' '}
+                    {t('waiting', 'በተራ')})
                   </option>
                 ))}
               </select>
@@ -260,11 +321,13 @@ export function CoordinatorView({
                 }`}
               >
                 <Power className="w-4 h-4" aria-hidden="true" />
-                {selectedStation.isOpen ? 'Station Open' : 'Station Closed'}
+                {selectedStation.isOpen
+                  ? t('Station Open', 'ማደያው ክፍት ነው')
+                  : t('Station Closed', 'ማደያው ዝግ ነው')}
               </button>
 
               <div className="inline-flex p-1 bg-[#111E19] border border-[#243E34] rounded-xl">
-                {BENZINE_OPTIONS.map((opt) => {
+                {benzineOptions.map((opt) => {
                   const active = selectedStation.benzineStatus === opt.value;
                   const activeStyle =
                     opt.value === 'available'
@@ -309,8 +372,83 @@ export function CoordinatorView({
               className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
             >
               <Megaphone className="w-4 h-4" aria-hidden="true" />
-              Call Next Driver
+              {t('Call Next Driver', 'ቀጣዩን አሽከርካሪ ጥራ')}
             </button>
+          </section>
+
+          {/* Vehicle-Type Announcement Panel */}
+          <section className="bg-[#172922] border border-[#243E34] rounded-2xl p-5 md:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-base font-semibold text-[#F1F7F4] inline-flex items-center gap-2">
+                  <Car className="w-4 h-4 text-[#10B981]" aria-hidden="true" />
+                  {t('Announce Wanted Vehicle Types', 'የሚፈለጉ ተሽከርካሪዎችን ቀድመው ያሳውቁ')}
+                </h2>
+                <p className="text-xs text-[#769186]">
+                  {t(
+                    'Select which vehicle types are accepted right now. Leave all unselected to accept every vehicle.',
+                    'አሁን የሚስተናገዱ ተሽከርካሪዎችን ይምረጡ። ሁሉንም ለመፍቀድ ባዶ ይተዉት።',
+                  )}
+                </p>
+              </div>
+              <span className="text-xs font-medium text-[#10B981]">
+                {formatAllowedVehiclesText(selectedVehicleDraft, lang)}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedVehicleDraft([])}
+                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                  selectedVehicleDraft.length === 0
+                    ? 'bg-[#10B981] border-[#10B981] text-[#041A12]'
+                    : 'bg-[#111E19] border-[#243E34] text-[#A6BEB4] hover:text-[#F1F7F4]'
+                }`}
+              >
+                {t('All Vehicles', 'ሁሉም ተሽከርካሪዎች')}
+              </button>
+              {ALL_VEHICLE_TYPES.map((vt) => {
+                const active = selectedVehicleDraft.includes(vt);
+                return (
+                  <button
+                    key={vt}
+                    type="button"
+                    onClick={() => toggleDraftVehicle(vt)}
+                    className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#F59E0B]/20 border-[#F59E0B] text-[#FCD34D] font-semibold'
+                        : 'bg-[#111E19] border-[#243E34] text-[#A6BEB4] hover:text-[#F1F7F4]'
+                    }`}
+                  >
+                    {getVehicleTypeLabel(vt, lang)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                maxLength={160}
+                value={announcementDraft}
+                onChange={(e) => setAnnouncementDraft(e.target.value)}
+                placeholder={t(
+                  'Optional announcement note (e.g. Bajaj only until noon)',
+                  'ተጨማሪ ማስታወቂያ (ምሳሌ፡ ዛሬ ባጃጅ ብቻ)',
+                )}
+                className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
+              />
+              <button
+                type="button"
+                disabled={busyId === `vehicles-${selectedStation.id}`}
+                onClick={handleSaveVehicleAnnouncement}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+              >
+                <Megaphone className="w-4 h-4" aria-hidden="true" />
+                {t('Broadcast to Drivers', 'ለአሽከርካሪዎች አሳውቅ')}
+              </button>
+            </div>
           </section>
 
           {/* Metrics strip */}
@@ -346,10 +484,13 @@ export function CoordinatorView({
             <div className="px-5 py-4 border-b border-[#243E34] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-[#F1F7F4]">
-                  Active Queue ({activeQueueForStation.length})
+                  {t('Active Queue', 'ንቁ ተራ')} ({activeQueueForStation.length})
                 </h2>
                 <p className="text-xs text-[#769186] mt-0.5">
-                  Completing a refill automatically locks the driver&apos;s daily quota to 0/1 until midnight EAT.
+                  {t(
+                    "Completing a refill locks the driver's daily quota to 0/1. You can also cancel any turn.",
+                    'ሙሌት ሲጠናቀቅ የአሽከርካሪው የቀን ኮታ ይቆለፋል። ማንኛውንም ተራ መሰረዝ ይችላሉ።',
+                  )}
                 </p>
               </div>
               <div className="relative">
@@ -361,7 +502,7 @@ export function CoordinatorView({
                   type="text"
                   value={queueSearch}
                   onChange={(e) => setQueueSearch(e.target.value)}
-                  placeholder="Search plate, phone, token..."
+                  placeholder={t('Search plate, phone, token...', 'ሰሌዳ፣ ስልክ፣ ቶከን ፈልግ...')}
                   className="w-full sm:w-64 min-h-[42px] pl-10 pr-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
                 />
               </div>
@@ -370,10 +511,13 @@ export function CoordinatorView({
             {activeQueueForStation.length === 0 ? (
               <div className="p-10 text-center space-y-1.5">
                 <p className="text-sm font-medium text-[#F1F7F4]">
-                  No active queue tickets at this station
+                  {t('No active queue tickets at this station', 'በዚህ ማደያ ንቁ ተራ የለም')}
                 </p>
                 <p className="text-xs text-[#769186]">
-                  Drivers who join from the Driver App View appear here immediately.
+                  {t(
+                    'Drivers who join from the Driver App View appear here immediately.',
+                    'ከአሽከርካሪ ገጽ የሚገቡ ወዲያውኑ እዚህ ይታያሉ።',
+                  )}
                 </p>
               </div>
             ) : (
@@ -381,25 +525,23 @@ export function CoordinatorView({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[#243E34] text-xs font-medium text-[#769186]">
-                      <th className="py-3.5 px-5">Token</th>
-                      <th className="py-3.5 px-5">Driver</th>
-                      <th className="py-3.5 px-5">Plate</th>
-                      <th className="py-3.5 px-5">Liters</th>
-                      <th className="py-3.5 px-5">Status</th>
-                      <th className="py-3.5 px-5 text-right">Actions</th>
+                      <th className="py-3.5 px-5">{t('Token', 'ቶከን')}</th>
+                      <th className="py-3.5 px-5">{t('Driver', 'አሽከርካሪ')}</th>
+                      <th className="py-3.5 px-5">{t('Plate', 'ሰሌዳ')}</th>
+                      <th className="py-3.5 px-5">{t('Liters', 'ሊትር')}</th>
+                      <th className="py-3.5 px-5">{t('Status', 'ሁኔታ')}</th>
+                      <th className="py-3.5 px-5 text-right">{t('Actions', 'ድርጊቶች')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#243E34] text-sm">
                     {activeQueueForStation.map((ticket) => {
                       const phone = phoneLookup[ticket.driverUid];
-                      const isRowBusy = busyId === `tkt-${ticket.id}`;
+                      const isRowBusy =
+                        busyId === `tkt-${ticket.id}` || busyId === `cancel-${ticket.id}`;
                       return (
                         <tr key={ticket.id} className="hover:bg-[#1C3229]/50 transition-colors">
                           <td className="py-4 px-5 font-mono font-semibold text-[#F1F7F4] tabular-nums whitespace-nowrap">
                             #{ticket.tokenCode}
-                            <span className="block text-[11px] font-normal text-[#769186]">
-                              {formatEatTime(ticket.createdAt)} EAT
-                            </span>
                           </td>
                           <td className="py-4 px-5 min-w-[180px]">
                             <p className="text-[#F1F7F4] font-medium">{ticket.driverName}</p>
@@ -482,20 +624,17 @@ export function CoordinatorView({
                                   className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg bg-[#10B981] text-[#041A12] text-xs font-semibold hover:bg-[#22C55E] cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                  Complete
+                                  {t('Complete', 'አጠናቅቅ')}
                                 </button>
                               ) : null}
                               <button
                                 type="button"
                                 disabled={isRowBusy}
-                                onClick={() =>
-                                  runAction(`tkt-${ticket.id}`, () =>
-                                    onUpdateTicketStatus(ticket, 'no_show'),
-                                  )
-                                }
-                                className="min-h-[36px] px-2.5 rounded-lg text-xs text-[#769186] hover:text-[#F43F5E] cursor-pointer"
+                                onClick={() => setCancelTarget(ticket)}
+                                className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg bg-[#111E19] border border-[#243E34] text-xs font-medium text-[#A6BEB4] hover:text-[#F43F5E] hover:border-[#F43F5E]/50 cursor-pointer"
                               >
-                                No show
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                {t('Cancel', 'ሰርዝ')}
                               </button>
                             </div>
                           </td>
@@ -527,17 +666,18 @@ export function CoordinatorView({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#243E34] text-xs font-medium text-[#769186]">
-                    <th className="py-3.5 px-5">Station</th>
-                    <th className="py-3.5 px-5">Queue</th>
-                    <th className="py-3.5 px-5">Serving</th>
-                    <th className="py-3.5 px-5">Status</th>
-                    <th className="py-3.5 px-5">Benzine Stock</th>
+                    <th className="py-3.5 px-5">{t('Station', 'ማደያ')}</th>
+                    <th className="py-3.5 px-5">{t('Wanted Vehicles', 'የሚፈለጉ ተሽከርካሪዎች')}</th>
+                    <th className="py-3.5 px-5">{t('Queue', 'ተራ')}</th>
+                    <th className="py-3.5 px-5">{t('Serving', 'አሁን')}</th>
+                    <th className="py-3.5 px-5">{t('Status', 'ሁኔታ')}</th>
+                    <th className="py-3.5 px-5">{t('Benzine Stock', 'ቤንዚን')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#243E34] text-sm">
                   {stations.map((st) => (
                     <tr key={st.id} className="hover:bg-[#1C3229]/50 transition-colors">
-                      <td className="py-4 px-5 min-w-[240px]">
+                      <td className="py-4 px-5 min-w-[220px]">
                         <button
                           type="button"
                           onClick={() => {
@@ -546,12 +686,31 @@ export function CoordinatorView({
                           }}
                           className="text-left font-medium text-[#F1F7F4] hover:text-[#10B981] transition-colors cursor-pointer"
                         >
-                          {st.name}
+                          {lang === 'am' && st.amharicName ? st.amharicName : st.name}
                         </button>
                         <p className="text-xs text-[#769186] mt-0.5">
                           {st.area}
                           {st.plusCode ? ` · ${st.plusCode}` : ''}
                         </p>
+                      </td>
+                      <td className="py-4 px-5 text-xs text-[#FCD34D] min-w-[160px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStationId(st.id);
+                            onSelectTab('queue');
+                          }}
+                          className="text-left hover:underline cursor-pointer"
+                        >
+                          <span className="text-[#A6BEB4]">
+                            {formatAllowedVehiclesText(st.allowedVehicleTypes, lang)}
+                          </span>
+                          {st.vehicleAnnouncement ? (
+                            <span className="block text-[11px] text-[#FCD34D] mt-0.5 truncate max-w-[200px]">
+                              {st.vehicleAnnouncement}
+                            </span>
+                          ) : null}
+                        </button>
                       </td>
                       <td className="py-4 px-5 font-mono tabular-nums text-[#F1F7F4] whitespace-nowrap">
                         {st.waitingCount}
@@ -571,12 +730,12 @@ export function CoordinatorView({
                               : 'bg-[#F43F5E]/15 border-[#F43F5E]/60 text-[#F43F5E]'
                           }`}
                         >
-                          {st.isOpen ? 'Open' : 'Closed'}
+                          {st.isOpen ? t('Open', 'ክፍት') : t('Closed', 'ዝግ')}
                         </button>
                       </td>
                       <td className="py-4 px-5 whitespace-nowrap">
                         <div className="inline-flex p-0.5 bg-[#111E19] border border-[#243E34] rounded-lg">
-                          {BENZINE_OPTIONS.map((opt) => {
+                          {benzineOptions.map((opt) => {
                             const active = st.benzineStatus === opt.value;
                             return (
                               <button
@@ -694,11 +853,11 @@ export function CoordinatorView({
                             <p className="text-[#F1F7F4]">{q.stationName || 'Not yet refilled'}</p>
                             {q.overrideNote ? (
                               <p className="text-xs text-[#10B981] mt-0.5">
-                                Override note: {q.overrideNote}
+                                {t('Override note:', 'የመክፈቻ ምክንያት፡')} {q.overrideNote}
                               </p>
                             ) : q.completedAt ? (
                               <p className="text-xs text-[#769186] mt-0.5">
-                                Completed {formatEatTime(q.completedAt)} EAT
+                                {t('Completed today', 'ዛሬ ተጠናቋል')}
                               </p>
                             ) : null}
                           </td>
@@ -747,8 +906,8 @@ export function CoordinatorView({
                       <th className="py-3.5 px-5">Token</th>
                       <th className="py-3.5 px-5">Plate</th>
                       <th className="py-3.5 px-5">Station</th>
-                      <th className="py-3.5 px-5 text-right">Liters</th>
-                      <th className="py-3.5 px-5 text-right">Time (EAT)</th>
+                      <th className="py-3.5 px-5 text-right">{t('Liters', 'ሊትር')}</th>
+                      <th className="py-3.5 px-5 text-right">{t('Date', 'ቀን')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#243E34] text-sm">
@@ -767,7 +926,7 @@ export function CoordinatorView({
                           {log.liters} L
                         </td>
                         <td className="py-4 px-5 text-[#769186] text-right whitespace-nowrap tabular-nums">
-                          {formatEatDateTime(log.completedAt)}
+                          {log.dateKey}
                         </td>
                       </tr>
                     ))}
@@ -848,6 +1007,51 @@ export function CoordinatorView({
                 className="flex-1 min-h-[44px] rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] cursor-pointer"
               >
                 Unlock to 1/1
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Coordinator Cancel Turn Confirmation Modal */}
+      {cancelTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="coord-cancel-title"
+          onClick={() => setCancelTarget(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="coord-cancel-title" className="text-lg font-semibold text-[#F1F7F4]">
+              {t('Cancel driver turn?', 'የአሽከርካሪውን ተራ ይሰርዙ?')}
+            </h3>
+            <p className="text-sm text-[#A6BEB4] leading-relaxed">
+              {t(
+                `Token #${cancelTarget.tokenCode} (${cancelTarget.plateNumber}) will be removed from the active queue immediately. The driver will keep their 1/1 quota.`,
+                `ቶከን #${cancelTarget.tokenCode} (${cancelTarget.plateNumber}) ወዲያውኑ ከተራ ይሰረዛል። የአሽከርካሪው 1/1 ኮታ አይጠፋም።`,
+              )}
+            </p>
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#111E19] border border-[#243E34] text-sm font-medium text-[#F1F7F4] cursor-pointer"
+              >
+                {t('Keep turn', 'ተራውን አቆይ')}
+              </button>
+              <button
+                type="button"
+                disabled={busyId === `cancel-${cancelTarget.id}`}
+                onClick={handleConfirmCancelTicket}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#F43F5E] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {busyId === `cancel-${cancelTarget.id}`
+                  ? t('Cancelling...', 'በመሰረዝ ላይ...')
+                  : t('Yes, cancel', 'አዎ፣ ሰርዝ')}
               </button>
             </div>
           </div>

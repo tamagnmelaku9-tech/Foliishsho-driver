@@ -20,6 +20,7 @@ import {
   signInWithGoogle,
   signUpWithEmailPassword,
 } from '../lib/firebase';
+import { useLanguage } from '../lib/i18n';
 import type { User } from 'firebase/auth';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
@@ -31,6 +32,7 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<AuthMode>('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -102,7 +104,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setError('Enter a valid email address.');
+      setError(t('Enter a valid email address.', 'ትክክለኛ የኢሜይል አድራሻ ያስገቡ።'));
       return;
     }
 
@@ -110,7 +112,12 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       setBusy(true);
       try {
         await sendPasswordReset(trimmedEmail);
-        setInfo('Password reset link sent. Check your inbox (and spam folder).');
+        setInfo(
+          t(
+            'Password reset link sent. Check your inbox (and spam folder).',
+            'የይለፍ ቃል መቀየሪያ ሊንክ ተልኳል። ኢሜይልዎን (ወይም ስፓም) ይመልከቱ።',
+          ),
+        );
       } catch (err) {
         setErrorCode(getErrorCode(err));
         setError(formatAuthError(err));
@@ -121,12 +128,12 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
     }
 
     if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+      setError(t('Password must be at least 6 characters.', 'የይለፍ ቃል ቢያንስ 6 ፊደላት መሆን አለበት።'));
       return;
     }
 
     if (mode === 'signup' && fullName.trim().length < 2) {
-      setError('Enter your full name to create an account.');
+      setError(t('Enter your full name to create an account.', 'መለያ ለመፍጠር ሙሉ ስምዎን ያስገቡ።'));
       return;
     }
 
@@ -165,19 +172,22 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           <div>
             <h2 id="auth-modal-title" className="text-xl font-bold text-[#F1F7F4]">
               {mode === 'signin'
-                ? 'Sign in to ፎሊሾ (Foliishsho)'
+                ? t('Sign in to ፎሊሾ (Foliishsho)', 'ወደ ፎሊሾ ይግቡ')
                 : mode === 'signup'
-                  ? 'Create an account'
-                  : 'Reset password'}
+                  ? t('Create an account', 'አዲስ መለያ ይፍጠሩ')
+                  : t('Reset password', 'የይለፍ ቃል ይቀይሩ')}
             </h2>
             <p className="text-xs text-[#A6BEB4] mt-1">
-              Sync your vehicles, queue tokens, and daily quota across devices.
+              {t(
+                'Sync your vehicles, queue tokens, and daily quota across devices.',
+                'ተሽከርካሪዎችዎን፣ የተራ ቶከኖችዎን እና የቀን ኮታዎን በስልኮች መካከል ያመሳስሉ።',
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close sign in dialog"
+            aria-label={t('Close sign in dialog', 'የመግቢያ መስኮት ዝጋ')}
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#111E19] border border-[#243E34] text-[#A6BEB4] hover:text-[#F1F7F4] cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
@@ -196,7 +206,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                   : 'text-[#769186] hover:text-[#F1F7F4]'
               }`}
             >
-              Sign In
+              {t('Sign In', 'ግባ')}
             </button>
             <button
               type="button"
@@ -207,7 +217,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                   : 'text-[#769186] hover:text-[#F1F7F4]'
               }`}
             >
-              Sign Up
+              {t('Sign Up', 'ተመዝገብ')}
             </button>
           </div>
         ) : null}
@@ -243,12 +253,16 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                   />
                 </svg>
               )}
-              <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
+              <span>
+                {googleBusy
+                  ? t('Connecting to Google...', 'ወደ Google በመገናኘት ላይ...')
+                  : t('Continue with Google', 'በGoogle ይቀጥሉ')}
+              </span>
             </button>
 
             <div className="flex items-center gap-3 text-xs text-[#769186]">
               <span className="flex-1 h-px bg-[#243E34]" aria-hidden="true" />
-              <span>or use email</span>
+              <span>{t('or use email', 'ወይም ኢሜይል ይጠቀሙ')}</span>
               <span className="flex-1 h-px bg-[#243E34]" aria-hidden="true" />
             </div>
           </>
@@ -259,13 +273,13 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           {mode === 'signup' ? (
             <div className="space-y-1.5">
               <label htmlFor="auth-name" className="text-xs font-medium text-[#A6BEB4]">
-                Full name
+                {t('Full name', 'ሙሉ ስም')}
               </label>
               <input
                 id="auth-name"
                 type="text"
                 autoComplete="name"
-                placeholder="Abebe Kebede"
+                placeholder={t('Abebe Kebede', 'አበበ ከበደ')}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
@@ -275,7 +289,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
           <div className="space-y-1.5">
             <label htmlFor="auth-email" className="text-xs font-medium text-[#A6BEB4]">
-              Email address
+              {t('Email address', 'የኢሜይል አድራሻ')}
             </label>
             <input
               id="auth-email"
@@ -292,7 +306,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label htmlFor="auth-password" className="text-xs font-medium text-[#A6BEB4]">
-                  Password
+                  {t('Password', 'የይለፍ ቃል')}
                 </label>
                 {mode === 'signin' ? (
                   <button
@@ -300,7 +314,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                     onClick={() => switchMode('reset')}
                     className="text-xs text-[#10B981] hover:underline cursor-pointer"
                   >
-                    Forgot password?
+                    {t('Forgot password?', 'የይለፍ ቃል ረሱ?')}
                   </button>
                 ) : null}
               </div>
@@ -309,7 +323,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                   id="auth-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  placeholder="At least 6 characters"
+                  placeholder={t('At least 6 characters', 'ቢያንስ 6 ፊደላት')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
@@ -406,12 +420,12 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
             )}
             <span>
               {busy
-                ? 'Please wait...'
+                ? t('Please wait...', 'እባክዎ ይጠብቁ...')
                 : mode === 'signin'
-                  ? 'Sign In'
+                  ? t('Sign In', 'ግባ')
                   : mode === 'signup'
-                    ? 'Create Account'
-                    : 'Send Reset Link'}
+                    ? t('Create Account', 'መለያ ፍጠር')
+                    : t('Send Reset Link', 'የመቀየሪያ ሊንክ ላክ')}
             </span>
           </button>
 
@@ -421,13 +435,16 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
               onClick={() => switchMode('signin')}
               className="w-full text-center text-xs text-[#A6BEB4] hover:text-[#F1F7F4] py-1 cursor-pointer"
             >
-              Back to Sign In
+              {t('Back to Sign In', 'ወደ መግቢያ ተመለስ')}
             </button>
           ) : null}
         </form>
 
         <p className="text-[11px] text-[#769186] text-center leading-relaxed">
-          You can also close this window and continue using ፎሊሾ (Foliishsho) immediately in local mode.
+          {t(
+            'You can also close this window and continue using ፎሊሾ (Foliishsho) immediately in local mode.',
+            'ይህን መስኮት በመዝጋት ፎሊሾን በቀጥታ በስልክዎ ላይ መጠቀም ይችላሉ።',
+          )}
         </p>
       </div>
     </div>

@@ -65,7 +65,8 @@ service cloud.firestore {
           'id', 'name', 'amharicName', 'brand', 'area', 'addressNote',
           'plusCode', 'hours', 'is24h', 'isOpen', 'benzineStatus',
           'waitingCount', 'nowServingToken', 'avgServiceMinutes',
-          'corridor', 'mapX', 'mapY', 'updatedAt'
+          'corridor', 'mapX', 'mapY', 'allowedVehicleTypes',
+          'vehicleAnnouncement', 'updatedAt'
         ])
         && isValidId(data.id)
         && isNonEmptyString(data.name, 140)
@@ -84,6 +85,8 @@ service cloud.firestore {
         && data.corridor in ['north', 'central', 'university', 'south']
         && data.mapX is number && data.mapX >= 0 && data.mapX <= 100
         && data.mapY is number && data.mapY >= 0 && data.mapY <= 100
+        && (!('allowedVehicleTypes' in data) || (data.allowedVehicleTypes is list && data.allowedVehicleTypes.size() <= 6 && data.allowedVehicleTypes.hasOnly(['sedan', 'suv', 'bajaj', 'minibus', 'pickup', 'motorcycle'])))
+        && isOptionalString(data, 'vehicleAnnouncement', 160)
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 

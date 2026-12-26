@@ -1,5 +1,6 @@
 import type { DriverTab } from '../types';
 import { Clock, Fuel, Ticket, User } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 
 interface BottomNavProps {
   activeTab: DriverTab;
@@ -7,25 +8,27 @@ interface BottomNavProps {
   hasActiveTicket: boolean;
 }
 
-const MOBILE_TABS: {
-  id: DriverTab;
-  label: string;
-  Icon: typeof Fuel;
-}[] = [
-  { id: 'stations', label: 'Stations', Icon: Fuel },
-  { id: 'token', label: 'My Token', Icon: Ticket },
-  { id: 'history', label: 'History', Icon: Clock },
-  { id: 'profile', label: 'Profile', Icon: User },
-];
-
 export function BottomNav({ activeTab, onSelectTab, hasActiveTicket }: BottomNavProps) {
+  const { t } = useLanguage();
+
+  const mobileTabs: {
+    id: DriverTab;
+    label: string;
+    Icon: typeof Fuel;
+  }[] = [
+    { id: 'stations', label: t('Stations', 'ማደያዎች'), Icon: Fuel },
+    { id: 'token', label: t('My Token', 'ቶከኔ'), Icon: Ticket },
+    { id: 'history', label: t('History', 'ታሪክ'), Icon: Clock },
+    { id: 'profile', label: t('Profile', 'መገለጫ'), Icon: User },
+  ];
+
   return (
     <nav
       aria-label="Mobile navigation"
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1411]/95 backdrop-blur-md border-t border-[#243E34] pb-safe"
     >
       <div className="grid grid-cols-4 h-[60px] items-center">
-        {MOBILE_TABS.map(({ id, label, Icon }) => {
+        {mobileTabs.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
           return (
             <button

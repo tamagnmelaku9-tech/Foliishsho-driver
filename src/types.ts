@@ -47,6 +47,8 @@ export interface FuelStation {
   corridor: StationCorridor;
   mapX: number;
   mapY: number;
+  allowedVehicleTypes?: VehicleType[];
+  vehicleAnnouncement?: string;
   updatedAt?: string;
 }
 

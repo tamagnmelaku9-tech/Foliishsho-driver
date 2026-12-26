@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { LanguageProvider } from './lib/i18n.tsx';
 import './index.css';
 
 const rootEl = document.getElementById('root');
@@ -9,7 +10,9 @@ if (rootEl) {
   try {
     createRoot(rootEl).render(
       <ErrorBoundary>
-        <App />
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>
       </ErrorBoundary>,
     );
   } catch (err) {

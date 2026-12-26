@@ -6,12 +6,12 @@ import {
   Radio,
 } from 'lucide-react';
 import type { AppRole } from '../types';
+import { LanguageToggle, useLanguage } from '../lib/i18n';
 
 interface RoleEntryScreenProps {
   openStationsCount: number;
   benzineReadyCount: number;
   totalActiveQueue: number;
-  eatClock: string;
   onSelectRole: (role: Exclude<AppRole, 'entry'>) => void;
 }
 
@@ -19,21 +19,27 @@ export function RoleEntryScreen({
   openStationsCount,
   benzineReadyCount,
   totalActiveQueue,
-  eatClock,
   onSelectRole,
 }: RoleEntryScreenProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
       {/* Clean single-row header */}
       <header className="h-[64px] border-b border-[#243E34] bg-[#0B1411]/92 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto h-full px-5 md:px-8 flex items-center justify-between gap-6">
+        <div className="max-w-6xl mx-auto h-full px-5 md:px-8 flex items-center justify-between gap-4">
           <span className="text-2xl font-bold tracking-tight text-[#F1F7F4] whitespace-nowrap">
             <span>ፎሊሾ</span>
-            <span className="text-base font-medium text-[#769186] ml-2">Foliishsho</span>
+            <span className="hidden sm:inline text-base font-medium text-[#769186] ml-2">
+              Foliishsho
+            </span>
           </span>
-          <span className="text-xs font-mono text-[#769186] tabular-nums whitespace-nowrap">
-            Hawassa · {eatClock} EAT
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline text-xs text-[#769186] whitespace-nowrap">
+              {t('Hawassa', 'ሀዋሳ')}
+            </span>
+            <LanguageToggle />
+          </div>
         </div>
       </header>
 
@@ -49,17 +55,26 @@ export function RoleEntryScreen({
           <div className="absolute inset-0 bg-gradient-to-r from-[#0B1411]/95 via-[#0B1411]/75 to-[#0B1411]/30" />
           <div className="absolute inset-0 p-6 md:p-10 flex flex-col justify-end md:justify-center max-w-2xl space-y-3">
             <p className="text-xs font-medium text-[#10B981]">
-              ፎሊሾ · Foliishsho · Hawassa Fuel Queue System
+              {t(
+                'ፎሊሾ · Foliishsho · Hawassa Fuel Queue System',
+                'ፎሊሾ · Foliishsho · የሀዋሳ ነዳጅ ተራ ስርዓት',
+              )}
             </p>
             <h1 className="text-3xl md:text-[42px] font-bold text-[#F1F7F4] leading-tight tracking-tight">
-              Choose your portal to continue.
+              {t('Choose your portal to continue.', 'ለመቀጠል የሚገቡበትን ገጽ ይምረጡ።')}
             </h1>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs md:text-sm text-[#A6BEB4]">
-              <span className="tabular-nums">{openStationsCount}/15 stations open</span>
+              <span className="tabular-nums">
+                {openStationsCount}/15 {t('stations open', 'ማደያዎች ክፍት')}
+              </span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{benzineReadyCount} benzine ready</span>
+              <span className="tabular-nums">
+                {benzineReadyCount} {t('benzine ready', 'ቤንዚን ዝግጁ')}
+              </span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{totalActiveQueue} drivers waiting</span>
+              <span className="tabular-nums">
+                {totalActiveQueue} {t('drivers waiting', 'አሽከርካሪዎች በተራ')}
+              </span>
             </div>
           </div>
         </section>
@@ -77,22 +92,24 @@ export function RoleEntryScreen({
               </div>
               <div className="space-y-2">
                 <h2 className="text-2xl font-semibold text-[#F1F7F4] group-hover:text-[#10B981] transition-colors">
-                  Driver App View
+                  {t('Driver App View', 'የአሽከርካሪ መተግበሪያ')}
                 </h2>
                 <p className="text-sm text-[#A6BEB4] leading-relaxed">
-                  Browse all 15 active Hawassa stations, check live benzine availability and
-                  corridor queues, reserve a digital token, and track your daily 1-refill quota.
+                  {t(
+                    'Browse all 15 active Hawassa stations, check live benzine availability and allowed vehicle types, reserve a digital token, and get a 10-minute alert.',
+                    '15ቱን የሀዋሳ ማደያዎች ይመልከቱ፣ የቤንዚን አቅርቦትና የሚፈቀዱ ተሽከርካሪዎችን ያረጋግጡ፣ የዲጂታል ተራ ቶከን ይያዙ እና 10 ደቂቃ ሲቀር ማሳወቂያ ይቀበሉ።',
+                  )}
                 </p>
               </div>
               <ul className="space-y-1.5 text-xs text-[#769186] pt-1">
-                <li>Live queue wait times &amp; Plus Codes</li>
-                <li>Scannable digital token &amp; check-in</li>
-                <li>Strict 1/1 daily quota countdown (EAT)</li>
+                <li>{t('Live queue wait times & Plus Codes', 'የተራ ቆይታ ጊዜ እና ቦታ ኮድ')}</li>
+                <li>{t('Scannable digital token, check-in & cancel', 'ዲጂታል ቶከን፣ መግቢያ እና መሰረዣ')}</li>
+                <li>{t('10-minute reminder & 1/1 daily quota', 'የ10 ደቂቃ ማሳወቂያ እና የቀን 1/1 ኮታ')}</li>
               </ul>
             </div>
 
             <div className="pt-4 border-t border-[#243E34] flex items-center justify-between text-sm font-semibold text-[#10B981]">
-              <span>Open Driver Portal</span>
+              <span>{t('Open Driver Portal', 'የአሽከርካሪ ገጽ ክፈት')}</span>
               <ArrowRight
                 className="w-4 h-4 group-hover:translate-x-1 transition-transform"
                 aria-hidden="true"
@@ -111,22 +128,24 @@ export function RoleEntryScreen({
               </div>
               <div className="space-y-2">
                 <h2 className="text-2xl font-semibold text-[#F1F7F4] group-hover:text-[#10B981] transition-colors">
-                  Coordinator Dashboard
+                  {t('Coordinator Dashboard', 'የአስተባባሪ ዳሽቦርድ')}
                 </h2>
                 <p className="text-sm text-[#A6BEB4] leading-relaxed">
-                  Manage active station queues, call the next driver, mark arrival or refueling,
-                  complete refills to lock daily quotas, update fuel stock, and override locks.
+                  {t(
+                    'Announce which vehicle types are accepted, manage station queues, call the next driver, cancel turns, complete refills, and update fuel stock.',
+                    'የትኛው ተሽከርካሪ እንደሚፈቀድ ቀድመው ያሳውቁ፣ ተራውን ያስተዳድሩ፣ ቀጣዩን አሽከርካሪ ይጥሩ፣ ተራ ይሰርዙ፣ ሙሌት ያጠናቅቁ እና ነዳጅ አቅርቦት ያዘምኑ።',
+                  )}
                 </p>
               </div>
               <ul className="space-y-1.5 text-xs text-[#769186] pt-1">
-                <li>Call next, arrival &amp; complete refill controls</li>
-                <li>Instant open/closed &amp; benzine stock toggles</li>
-                <li>Plate/phone search &amp; quota override audit</li>
+                <li>{t('Announce allowed vehicle types ahead', 'የሚፈለግ ተሽከርካሪ አይነት ቀድሞ ማሳወቅ')}</li>
+                <li>{t('Call next, cancel turn & complete refill', 'መጥራት፣ ተራ መሰረዝ እና ሙሌት ማጠናቀቅ')}</li>
+                <li>{t('Instant open/closed & stock toggles', 'ፈጣን ክፍት/ዝግ እና የነዳጅ አቅርቦት ቁጥጥር')}</li>
               </ul>
             </div>
 
             <div className="pt-4 border-t border-[#243E34] flex items-center justify-between text-sm font-semibold text-[#10B981]">
-              <span>Open Coordinator Console</span>
+              <span>{t('Open Coordinator Console', 'የአስተባባሪ ገጽ ክፈት')}</span>
               <ArrowRight
                 className="w-4 h-4 group-hover:translate-x-1 transition-transform"
                 aria-hidden="true"
@@ -139,11 +158,14 @@ export function RoleEntryScreen({
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-[#769186]">
           <span className="inline-flex items-center gap-1.5">
             <Radio className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
-            Changes sync immediately between both views
+            {t(
+              'Changes sync immediately between both views',
+              'ለውጦች በሁለቱም ገጾች ወዲያውኑ ይመሳሰላሉ',
+            )}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5 text-[#769186]" aria-hidden="true" />
-            1 refill per driver per day · Resets 00:00 EAT
+            {t('1 refill per driver per day', 'በቀን 1 ጊዜ ቤንዚን ብቻ')}
           </span>
         </div>
       </main>
