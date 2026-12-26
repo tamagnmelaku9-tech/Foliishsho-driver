@@ -22,7 +22,7 @@ if (rootEl) {
       'max-w-md w-full bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-3';
     const title = document.createElement('h1');
     title.className = 'text-lg font-semibold text-[#F1F7F4]';
-    title.textContent = 'ፋውሌሾ failed to start';
+    title.textContent = 'ፎሊሾ (Foliishsho) failed to start';
     const body = document.createElement('p');
     body.className = 'text-sm text-[#A6BEB4] break-words';
     body.textContent = msg;

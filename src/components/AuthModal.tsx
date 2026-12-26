@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   Loader2,
@@ -9,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  FIREBASE_PROJECT_ID,
   formatAuthError,
   loadFirebaseClient,
   sendPasswordReset,
@@ -35,6 +39,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string>('');
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,14 +51,35 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
   if (!open) return null;
 
+  const currentHostname =
+    typeof window !== 'undefined' ? window.location.hostname : '';
+
+  const getErrorCode = (err: unknown): string =>
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code: unknown }).code)
+      : '';
+
+  const handleCopyDomain = async () => {
+    if (!currentHostname) return;
+    try {
+      await navigator.clipboard.writeText(currentHostname);
+      setCopiedDomain(true);
+      setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // Clipboard unavailable in restricted browser context
+    }
+  };
+
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setError(null);
+    setErrorCode('');
     setInfo(null);
   };
 
   const handleGoogleClick = async () => {
     setError(null);
+    setErrorCode('');
     setInfo(null);
     setGoogleBusy(true);
     try {
@@ -60,6 +87,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       onSuccess(user, false);
       onClose();
     } catch (err) {
+      setErrorCode(getErrorCode(err));
       setError(formatAuthError(err));
     } finally {
       setGoogleBusy(false);
@@ -69,6 +97,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setErrorCode('');
     setInfo(null);
 
     const trimmedEmail = email.trim();
@@ -83,6 +112,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
         await sendPasswordReset(trimmedEmail);
         setInfo('Password reset link sent. Check your inbox (and spam folder).');
       } catch (err) {
+        setErrorCode(getErrorCode(err));
         setError(formatAuthError(err));
       } finally {
         setBusy(false);
@@ -112,6 +142,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
         onClose();
       }
     } catch (err) {
+      setErrorCode(getErrorCode(err));
       setError(formatAuthError(err));
     } finally {
       setBusy(false);
@@ -134,7 +165,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           <div>
             <h2 id="auth-modal-title" className="text-xl font-bold text-[#F1F7F4]">
               {mode === 'signin'
-                ? 'Sign in to ፋውሌሾ'
+                ? 'Sign in to ፎሊሾ (Foliishsho)'
                 : mode === 'signup'
                   ? 'Create an account'
                   : 'Reset password'}
@@ -302,10 +333,54 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           {error ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F43F5E]/10 border border-[#F43F5E]/40 text-xs text-[#F43F5E] leading-relaxed"
+              className="space-y-3 p-3.5 rounded-xl bg-[#F43F5E]/10 border border-[#F43F5E]/40 text-xs text-[#F43F5E] leading-relaxed"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{error}</span>
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+
+              {errorCode === 'auth/unauthorized-domain' && FIREBASE_PROJECT_ID ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {currentHostname ? (
+                    <button
+                      type="button"
+                      onClick={handleCopyDomain}
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg bg-[#111E19] border border-[#243E34] text-xs font-medium text-[#F1F7F4] hover:border-[#10B981] cursor-pointer"
+                    >
+                      {copiedDomain ? (
+                        <Check className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      {copiedDomain ? 'Domain copied' : 'Copy domain'}
+                    </button>
+                  ) : null}
+                  <a
+                    href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg bg-[#10B981] text-[#041A12] text-xs font-semibold hover:bg-[#22C55E]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    Open Firebase Settings
+                  </a>
+                </div>
+              ) : null}
+
+              {errorCode === 'auth/operation-not-allowed' && FIREBASE_PROJECT_ID ? (
+                <div className="pt-1">
+                  <a
+                    href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg bg-[#10B981] text-[#041A12] text-xs font-semibold hover:bg-[#22C55E]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    Enable Email/Password in Firebase
+                  </a>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -352,7 +427,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
         </form>
 
         <p className="text-[11px] text-[#769186] text-center leading-relaxed">
-          You can also close this window and continue using ፋውሌሾ immediately in local mode.
+          You can also close this window and continue using ፎሊሾ (Foliishsho) immediately in local mode.
         </p>
       </div>
     </div>

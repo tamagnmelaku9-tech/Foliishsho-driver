@@ -28,7 +28,8 @@ export function RoleEntryScreen({
       <header className="h-[64px] border-b border-[#243E34] bg-[#0B1411]/92 backdrop-blur-md">
         <div className="max-w-6xl mx-auto h-full px-5 md:px-8 flex items-center justify-between gap-6">
           <span className="text-2xl font-bold tracking-tight text-[#F1F7F4] whitespace-nowrap">
-            ፋውሌሾ
+            <span>ፎሊሾ</span>
+            <span className="text-base font-medium text-[#769186] ml-2">Foliishsho</span>
           </span>
           <span className="text-xs font-mono text-[#769186] tabular-nums whitespace-nowrap">
             Hawassa · {eatClock} EAT
@@ -48,7 +49,7 @@ export function RoleEntryScreen({
           <div className="absolute inset-0 bg-gradient-to-r from-[#0B1411]/95 via-[#0B1411]/75 to-[#0B1411]/30" />
           <div className="absolute inset-0 p-6 md:p-10 flex flex-col justify-end md:justify-center max-w-2xl space-y-3">
             <p className="text-xs font-medium text-[#10B981]">
-              Fawlesho · Hawassa Fuel Queue System
+              ፎሊሾ · Foliishsho · Hawassa Fuel Queue System
             </p>
             <h1 className="text-3xl md:text-[42px] font-bold text-[#F1F7F4] leading-tight tracking-tight">
               Choose your portal to continue.

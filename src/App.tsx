@@ -1264,7 +1264,7 @@ export default function App() {
 
         <footer className="border-t border-[#243E34] bg-[#0B1411]">
           <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#769186]">
-            <span>ፋውሌሾ (Fawlesho) · Station Coordinator Dashboard</span>
+            <span>ፎሊሾ (Foliishsho) · Station Coordinator Dashboard</span>
             <span>All updates sync immediately with the Driver App View</span>
           </div>
         </footer>
@@ -1607,7 +1607,7 @@ export default function App() {
 
       <footer className="hidden md:block border-t border-[#243E34] bg-[#0B1411]">
         <div className="max-w-7xl mx-auto px-8 py-5 flex items-center justify-between text-xs text-[#769186]">
-          <span>ፋውሌሾ (Fawlesho) · Hawassa Fuel Queue Driver Portal</span>
+          <span>ፎሊሾ (Foliishsho) · Hawassa Fuel Queue Driver Portal</span>
           <span>1 refill per driver per day · Resets 00:00 EAT</span>
         </div>
       </footer>

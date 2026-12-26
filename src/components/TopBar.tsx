@@ -38,7 +38,10 @@ export function TopBar({
           onClick={() => onSelectTab('stations')}
           className="text-xl md:text-[22px] font-bold tracking-tight text-[#F1F7F4] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#10B981] transition-colors"
         >
-          ፋውሌሾ
+          <span>ፎሊሾ</span>
+          <span className="hidden sm:inline text-sm font-medium text-[#769186] ml-1.5">
+            Foliishsho
+          </span>
         </button>
 
         {/* Zone 2: Clean single-line navigation links */}
