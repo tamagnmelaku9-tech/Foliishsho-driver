@@ -59,10 +59,34 @@ export function getCachedFirebaseClient(): FirebaseClientBundle | null {
   return cachedBundle;
 }
 
+function isInAppWebView(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent.toLowerCase();
+  return /telegram|whatsapp|fban|fbav|instagram|line|micromessenger|wv\)/.test(ua);
+}
+
+function isDbOrStorageAuthError(error: unknown): boolean {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code: unknown }).code).toLowerCase()
+      : '';
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return (
+    code === 'auth/internal-error' ||
+    code === 'auth/web-storage-unsupported' ||
+    msg.includes('db_timeout') ||
+    msg.includes('indexeddb') ||
+    msg.includes('backing store') ||
+    msg.includes('idbdatabase') ||
+    msg.includes('timeout')
+  );
+}
+
 /**
  * Lazily imports and initializes Firebase after the UI has already painted.
- * Never blocks initial render and safely returns null if Firebase fails,
- * times out, or is blocked inside a restricted browser/iframe context.
+ * Uses localStorage-backed Auth persistence (skipping IndexedDB) to eliminate
+ * DB_TIMEOUT (auth/internal-error) on Android WebViews, Chrome Custom Tabs,
+ * Telegram/WhatsApp browsers, and low-memory devices at 1M+ driver scale.
  */
 export function loadFirebaseClient(): Promise<FirebaseClientBundle | null> {
   if (cachedBundle) return Promise.resolve(cachedBundle);
@@ -84,45 +108,91 @@ export function loadFirebaseClient(): Promise<FirebaseClientBundle | null> {
       const existingApps = fbApp.getApps();
       const app =
         existingApps.length > 0 ? existingApps[0] : fbApp.initializeApp(firebaseConfig);
-      let db: Firestore;
+
+      // Initialize Auth WITHOUT IndexedDB so it never stalls with DB_TIMEOUT
+      let auth: Auth;
       try {
-        db = fs.initializeFirestore(
-          app,
-          {
-            localCache: fs.persistentLocalCache({
-              tabManager: fs.persistentMultipleTabManager(),
-            }),
-          },
-          firebaseConfig.firestoreDatabaseId,
-        );
+        auth = fbAuth.initializeAuth(app, {
+          persistence: [
+            fbAuth.browserLocalPersistence,
+            fbAuth.browserSessionPersistence,
+            fbAuth.inMemoryPersistence,
+          ],
+          popupRedirectResolver: fbAuth.browserPopupRedirectResolver,
+        });
       } catch {
-        db = fs.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+        // Already initialized in this window — ensure persistence moves off IndexedDB
+        auth = fbAuth.getAuth(app);
+        try {
+          await fbAuth.setPersistence(auth, fbAuth.browserLocalPersistence);
+        } catch {
+          try {
+            await fbAuth.setPersistence(auth, fbAuth.browserSessionPersistence);
+          } catch {
+            try {
+              await fbAuth.setPersistence(auth, fbAuth.inMemoryPersistence);
+            } catch {
+              // Keep existing persistence if browser forbids changing it
+            }
+          }
+        }
       }
-      const auth = fbAuth.getAuth(app);
+
+      // Initialize Firestore with safe local cache (skip IndexedDB inside restricted WebViews)
+      let db: Firestore;
+      if (isInAppWebView()) {
+        try {
+          db = fs.initializeFirestore(
+            app,
+            { localCache: fs.memoryLocalCache() },
+            firebaseConfig.firestoreDatabaseId,
+          );
+        } catch {
+          db = fs.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+        }
+      } else {
+        try {
+          db = fs.initializeFirestore(
+            app,
+            {
+              localCache: fs.persistentLocalCache({
+                tabManager: fs.persistentMultipleTabManager(),
+              }),
+            },
+            firebaseConfig.firestoreDatabaseId,
+          );
+        } catch {
+          try {
+            db = fs.initializeFirestore(
+              app,
+              {
+                localCache: fs.persistentLocalCache({
+                  tabManager: fs.persistentSingleTabManager({}),
+                }),
+              },
+              firebaseConfig.firestoreDatabaseId,
+            );
+          } catch {
+            try {
+              db = fs.initializeFirestore(
+                app,
+                { localCache: fs.memoryLocalCache() },
+                firebaseConfig.firestoreDatabaseId,
+              );
+            } catch {
+              db = fs.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+            }
+          }
+        }
+      }
+
+      // Complete any pending redirect sign-in non-blockingly
+      void fbAuth.getRedirectResult(auth).catch(() => {});
+
       const googleProvider = new fbAuth.GoogleAuthProvider();
       googleProvider.addScope('email');
       googleProvider.addScope('profile');
       googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-      // Non-blocking connectivity check with 4s timeout
-      const timeout = new Promise<'timeout'>((resolve) =>
-        setTimeout(() => resolve('timeout'), 4000),
-      );
-      const probe = fs
-        .getDocFromServer(fs.doc(db, 'test', 'connection'))
-        .then(() => 'ok' as const)
-        .catch((err: unknown) => {
-          if (
-            err instanceof Error &&
-            err.message.toLowerCase().includes('the client is offline')
-          ) {
-            console.warn('Firestore client is offline; using local station data.');
-            return 'offline' as const;
-          }
-          return 'ok' as const;
-        });
-
-      void Promise.race([probe, timeout]);
 
       cachedBundle = { app, db, auth, googleProvider, fbAuth, fs };
       return cachedBundle;
@@ -137,6 +207,36 @@ export function loadFirebaseClient(): Promise<FirebaseClientBundle | null> {
   })();
 
   return cachedPromise;
+}
+
+async function retryAuthWithSafePersistence<T>(
+  bundle: FirebaseClientBundle,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!isDbOrStorageAuthError(err)) {
+      throw err;
+    }
+    // Automatically downgrade persistence (localStorage -> sessionStorage -> memory) and retry once
+    const fallbacks = [
+      bundle.fbAuth.browserLocalPersistence,
+      bundle.fbAuth.browserSessionPersistence,
+      bundle.fbAuth.inMemoryPersistence,
+    ];
+    for (const persistence of fallbacks) {
+      try {
+        await bundle.fbAuth.setPersistence(bundle.auth, persistence);
+        return await fn();
+      } catch (retryErr) {
+        if (!isDbOrStorageAuthError(retryErr)) {
+          throw retryErr;
+        }
+      }
+    }
+    throw err;
+  }
 }
 
 export function formatAuthError(error: unknown): string {
@@ -172,8 +272,13 @@ export function formatAuthError(error: unknown): string {
     case 'auth/network-request-failed':
       return 'Network error while contacting Firebase Auth. Check your internet connection.';
     case 'auth/web-storage-unsupported':
-      return 'This browser blocked storage needed for sign-in. Disable strict private mode or allow third-party cookies.';
+      return 'This browser blocked storage needed for sign-in. Tap the menu (⋮) and choose "Open in Chrome" or disable strict private mode.';
+    case 'auth/internal-error':
+      return 'Connection or browser storage timed out. Please tap Sign In again, or open the link in Chrome / Safari.';
     default: {
+      if (isDbOrStorageAuthError(error)) {
+        return 'Browser storage timed out. Please tap Sign In again, or open the link in Chrome / Safari.';
+      }
       if (error instanceof Error && error.message) {
         return error.message;
       }
@@ -214,7 +319,11 @@ export function handleFirestoreError(
 ): never {
   const errInfo = buildFirestoreErrorInfo(error, operationType, path);
   console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  throw new Error(
+    errInfo.error && errInfo.error.length < 160 && !errInfo.error.includes('Missing or insufficient')
+      ? errInfo.error
+      : 'Unable to complete this action right now. Please sign in again and retry.',
+  );
 }
 
 export function logFirestoreWarning(
@@ -248,18 +357,38 @@ export function timestampToIso(value: unknown): string {
  * browsers keep the synchronous click gesture and do not block the popup.
  */
 export function signInWithGoogle(): Promise<User> {
+  const runPopup = (bundle: FirebaseClientBundle): Promise<User> =>
+    bundle.fbAuth
+      .signInWithPopup(bundle.auth, bundle.googleProvider)
+      .then((result) => result.user)
+      .catch(async (err: unknown) => {
+        if (isDbOrStorageAuthError(err)) {
+          return retryAuthWithSafePersistence(bundle, () =>
+            bundle.fbAuth
+              .signInWithPopup(bundle.auth, bundle.googleProvider)
+              .then((result) => result.user),
+          );
+        }
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : '';
+        // If mobile WebView/browser blocked the popup, gracefully try redirect sign-in
+        if (code === 'auth/popup-blocked') {
+          await bundle.fbAuth.signInWithRedirect(bundle.auth, bundle.googleProvider);
+          throw err;
+        }
+        throw err;
+      });
+
   if (cachedBundle) {
-    return cachedBundle.fbAuth
-      .signInWithPopup(cachedBundle.auth, cachedBundle.googleProvider)
-      .then((result) => result.user);
+    return runPopup(cachedBundle);
   }
   return loadFirebaseClient().then((bundle) => {
     if (!bundle) {
       throw new Error('Firebase Auth could not load in this browser session.');
     }
-    return bundle.fbAuth
-      .signInWithPopup(bundle.auth, bundle.googleProvider)
-      .then((result) => result.user);
+    return runPopup(bundle);
   });
 }
 
@@ -271,10 +400,8 @@ export async function signInWithEmailPassword(
   if (!bundle) {
     throw new Error('Firebase Auth could not load in this browser session.');
   }
-  const result = await bundle.fbAuth.signInWithEmailAndPassword(
-    bundle.auth,
-    email.trim(),
-    password,
+  const result = await retryAuthWithSafePersistence(bundle, () =>
+    bundle.fbAuth.signInWithEmailAndPassword(bundle.auth, email.trim(), password),
   );
   return result.user;
 }
@@ -288,10 +415,8 @@ export async function signUpWithEmailPassword(
   if (!bundle) {
     throw new Error('Firebase Auth could not load in this browser session.');
   }
-  const result = await bundle.fbAuth.createUserWithEmailAndPassword(
-    bundle.auth,
-    email.trim(),
-    password,
+  const result = await retryAuthWithSafePersistence(bundle, () =>
+    bundle.fbAuth.createUserWithEmailAndPassword(bundle.auth, email.trim(), password),
   );
   if (fullName.trim()) {
     try {
@@ -313,7 +438,9 @@ export async function sendPasswordReset(email: string): Promise<void> {
   if (!bundle) {
     throw new Error('Firebase Auth could not load in this browser session.');
   }
-  await bundle.fbAuth.sendPasswordResetEmail(bundle.auth, email.trim());
+  await retryAuthWithSafePersistence(bundle, () =>
+    bundle.fbAuth.sendPasswordResetEmail(bundle.auth, email.trim()),
+  );
 }
 
 export async function resendVerificationEmail(): Promise<void> {

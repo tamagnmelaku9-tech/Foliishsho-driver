@@ -136,11 +136,15 @@ export function StationDetailSheet({
     try {
       await onJoinQueue(station, selectedVehicle, liters);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : t('Unable to join queue.', 'ወደ ተራ መግባት አልተቻለም።'),
-      );
+      const raw = err instanceof Error ? err.message : '';
+      let display = raw || t('Unable to join queue.', 'ወደ ተራ መግባት አልተቻለም።');
+      if (raw.trim().startsWith('{') || raw.includes('PERMISSION_DENIED') || raw.includes('Missing or insufficient')) {
+        display = t(
+          'Could not issue token right now. Please sign out, sign in again, and retry.',
+          'ቶከን ማውጣት አልተቻለም። እባክዎ ወጥተው እንደገና ይግቡና ይሞክሩ።',
+        );
+      }
+      setError(display);
     } finally {
       setJoining(false);
     }

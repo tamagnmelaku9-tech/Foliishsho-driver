@@ -217,13 +217,13 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(userId)
         && isOwner(userId)
         && isValidDriverProfile(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isSignedIn()
         && isValidId(userId)
         && isOwner(userId)
         && isValidDriverProfile(incoming())
@@ -237,7 +237,7 @@ service cloud.firestore {
       match /vehicles/{vehicleId} {
         allow get: if isValidId(userId) && isValidId(vehicleId) && (isOwner(userId) || isAdmin());
         allow list: if isOwner(userId) || isAdmin();
-        allow create: if isVerified()
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(vehicleId)
           && isOwner(userId)
@@ -245,7 +245,7 @@ service cloud.firestore {
           && incoming().id == vehicleId
           && incoming().ownerUid == userId
           && incoming().createdAt == request.time;
-        allow update: if isVerified()
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(vehicleId)
           && isOwner(userId)
@@ -254,17 +254,18 @@ service cloud.firestore {
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['plateNumber', 'label', 'vehicleType', 'isDefault']);
-        allow delete: if isVerified() && isValidId(userId) && isValidId(vehicleId) && isOwner(userId);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(vehicleId) && isOwner(userId);
       }
     }
 
     // Digital Queue Tickets (strict 1-refill-per-day quota enforced via dailyQuotas lookup)
     match /queueTickets/{ticketId} {
       allow get: if isValidId(ticketId) && (
-        (isSignedIn() && existing().driverUid == request.auth.uid) || isAdmin()
+        isAdmin()
+        || (isSignedIn() && resource != null && existing().driverUid == request.auth.uid)
       );
       allow list: if (isSignedIn() && resource.data.driverUid == request.auth.uid) || isAdmin();
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(ticketId)
         && isValidQueueTicket(incoming())
         && incoming().id == ticketId
@@ -284,7 +285,7 @@ service cloud.firestore {
         );
       allow update: if isValidId(ticketId) && isValidQueueTicket(incoming()) && (
         isAdmin() || (
-          isVerified()
+          isSignedIn()
           && existing().driverUid == request.auth.uid
           && incoming().id == existing().id
           && incoming().driverUid == existing().driverUid
@@ -311,10 +312,16 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(ticketId);
     }
 
-    // Daily Quota Locks (strictly coordinator/admin written, driver reads own)
+    // Daily Quota Locks (strictly coordinator/admin written, driver reads own — including non-existent lookup in transactions)
     match /dailyQuotas/{quotaId} {
       allow get: if isValidId(quotaId) && (
-        (isSignedIn() && existing().driverUid == request.auth.uid) || isAdmin()
+        isAdmin()
+        || (
+          isSignedIn() && (
+            (resource != null && existing().driverUid == request.auth.uid)
+            || (resource == null && quotaId.size() == 11 + request.auth.uid.size() && quotaId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_' + request.auth.uid + '$'))
+          )
+        )
       );
       allow list: if (isSignedIn() && resource.data.driverUid == request.auth.uid) || isAdmin();
       allow create, update: if isAdmin() && isValidId(quotaId) && isValidDailyQuota(incoming()) && incoming().updatedAt == request.time;
@@ -324,7 +331,8 @@ service cloud.firestore {
     // Refill Logs (immutable history; coordinator/admin writes, driver reads own)
     match /refillLogs/{logId} {
       allow get: if isValidId(logId) && (
-        (isSignedIn() && existing().driverUid == request.auth.uid) || isAdmin()
+        isAdmin()
+        || (isSignedIn() && resource != null && existing().driverUid == request.auth.uid)
       );
       allow list: if (isSignedIn() && resource.data.driverUid == request.auth.uid) || isAdmin();
       allow create: if isAdmin() && isValidId(logId) && isValidRefillLog(incoming()) && incoming().completedAt == request.time;

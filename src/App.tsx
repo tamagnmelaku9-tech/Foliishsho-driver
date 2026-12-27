@@ -328,10 +328,10 @@ export default function App() {
     };
   }, []);
 
-  // Real-time stations listener (paused automatically when tab is hidden)
+  // Real-time stations listener (paused when tab hidden or before sign-in to prevent IndexedDB lock contention and save reads at 1M+ scale)
   useEffect(() => {
     const bundle = fbRef.current;
-    if (!fbReady || !bundle || !pageVisible) return;
+    if (!fbReady || !bundle || !pageVisible || !user) return;
     const { db, fs } = bundle;
 
     try {
@@ -415,7 +415,7 @@ export default function App() {
     } catch (err) {
       console.warn('Could not subscribe to stations; using local fallback:', err);
     }
-  }, [fbReady, isAdminUser, pageVisible]);
+  }, [fbReady, isAdminUser, pageVisible, user]);
 
   // Authenticated user's Firestore listeners (strictly bounded for 1M+ driver scale; paused when hidden)
   useEffect(() => {
@@ -996,12 +996,22 @@ export default function App() {
         const livePos = Math.min(500, Math.max(1, liveWaitCount + 1));
         const liveEst = Math.min(600, livePos * liveAvg);
 
+        const safeDriverName = (
+          profile.fullName ||
+          user.displayName ||
+          user.email?.split('@')[0] ||
+          'Driver'
+        )
+          .trim()
+          .slice(0, 100);
+        const safePlate = vehicle.plateNumber.toUpperCase().trim().slice(0, 18);
+
         tx.set(fs.doc(db, 'queueTickets', ticketId), {
           id: ticketId,
           tokenCode,
           driverUid: user.uid,
-          driverName: profile.fullName,
-          plateNumber: vehicle.plateNumber,
+          driverName: safeDriverName,
+          plateNumber: safePlate,
           stationId: station.id,
           stationName: station.name,
           ...(station.plusCode ? { stationPlusCode: station.plusCode } : {}),
@@ -1015,15 +1025,21 @@ export default function App() {
         });
       });
     } catch (err) {
+      logFirestoreWarning(err, OperationType.CREATE, `queueTickets/${ticketId}`);
+      const rawMsg = err instanceof Error ? err.message : String(err);
       if (
-        err instanceof Error &&
-        !err.message.includes('permission') &&
-        !err.message.includes('PERMISSION_DENIED') &&
-        !err.message.includes('Missing or insufficient')
+        rawMsg.includes('permission') ||
+        rawMsg.includes('PERMISSION_DENIED') ||
+        rawMsg.includes('Missing or insufficient')
       ) {
-        throw err;
+        throw new Error(
+          t(
+            'Could not issue token right now. Please sign out, sign in again, and retry.',
+            'ቶከን ማውጣት አልተቻለም። እባክዎ ወጥተው እንደገና ይግቡና ይሞክሩ።',
+          ),
+        );
       }
-      handleFirestoreError(err, OperationType.CREATE, `queueTickets/${ticketId}`);
+      throw err;
     } finally {
       joiningRef.current = false;
     }
