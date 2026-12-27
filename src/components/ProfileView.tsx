@@ -12,11 +12,13 @@ import { ALL_VEHICLE_TYPES, getVehicleTypeLabel, useLanguage } from '../lib/i18n
 import {
   Check,
   Car,
+  ChevronRight,
   LogIn,
   LogOut,
   MailCheck,
   Plus,
   Trash2,
+  User as UserIcon,
 } from 'lucide-react';
 
 interface ProfileViewProps {
@@ -142,308 +144,329 @@ export function ProfileView({
   };
 
   return (
-    <div className="grid lg:grid-cols-12 gap-6 items-start">
-      {/* Driver Details & Account */}
-      <div className="lg:col-span-5 space-y-6">
-        <section className="bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-5">
-          <div>
-            <h1 className="text-xl font-semibold text-[#F1F7F4]">
-              {t('Driver Profile', 'የሾፌር መገለጫ')}
-            </h1>
-            <p className="text-xs text-[#769186] mt-1">
-              {t(
-                'Used when reserving queue tokens at Hawassa stations.',
-                'በሀዋሳ ማደያዎች የተራ ቶከን ሲወስዱ ጥቅም ላይ ይውላል።',
-              )}
-            </p>
-          </div>
-
-          <form onSubmit={handleProfileSave} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="driver-name" className="text-xs font-medium text-[#A6BEB4]">
-                {t('Full name', 'ሙሉ ስም')}
-              </label>
-              <input
-                id="driver-name"
-                type="text"
-                maxLength={FIELD_LIMITS.NAME_MAX}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] focus:border-[#10B981] outline-none"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="driver-phone" className="text-xs font-medium text-[#A6BEB4]">
-                {t('Phone number', 'ስልክ ቁጥር')}
-              </label>
-              <input
-                id="driver-phone"
-                type="tel"
-                maxLength={FIELD_LIMITS.PHONE_MAX}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm font-mono text-[#F1F7F4] focus:border-[#10B981] outline-none"
-              />
-            </div>
-
-            {profileError ? (
-              <p className="text-xs text-[#F43F5E]" role="alert">
-                {profileError}
-              </p>
-            ) : null}
-
-            <button
-              type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] transition-colors cursor-pointer"
-            >
-              {profileSaved ? (
-                <>
-                  <Check className="w-4 h-4" aria-hidden="true" />
-                  {t('Saved', 'ተቀምጧል')}
-                </>
-              ) : (
-                t('Save driver details', 'የሾፌር መረጃ አስቀምጥ')
-              )}
-            </button>
-          </form>
-        </section>
-
-        <section className="bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-4">
-          <h2 className="text-base font-semibold text-[#F1F7F4]">
-            {t('Cloud Sync Account', 'የክላውድ መለያ')}
-          </h2>
-          <p className="text-sm text-[#A6BEB4] leading-relaxed">
-            {isSignedIn
-              ? t(
-                  `Signed in as ${authEmail || 'driver'}. Your profile, vehicles, and queue tokens sync across devices.`,
-                  `እንደ ${authEmail || 'ሾፌር'} ገብተዋል። መገለጫዎ፣ ተሽከርካሪዎችዎ እና የተራ ቶከኖችዎ በስልኮች መካከል ይመሳሰላሉ።`,
-                )
-              : t(
-                  'Currently saving locally on this device. Sign in or create an account with Google or Email to sync your queue tokens across devices in real time.',
-                  'አሁን በዚህ ስልክ ላይ ብቻ እየተቀመጠ ነው። በGoogle ወይም በኢሜይል በመግባት የተራ ቶከኖችዎን በቀጥታ ያመሳስሉ።',
-                )}
-          </p>
-          {isSignedIn && !emailVerified && !isGoogleUser ? (
-            <div className="rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-3.5 space-y-3">
-              <p className="text-xs text-[#FCD34D] leading-relaxed">
-                {t(
-                  'Verify your email address to enable cloud saves. Check your inbox (and spam folder) for the confirmation link, then tap refresh.',
-                  'የክላውድ ማስቀመጫን ለማንቃት ኢሜይልዎን ያረጋግጡ። የማረጋገጫ ሊንኩን በኢሜይልዎ (ወይም ስፓም) ውስጥ ይመልከቱ።',
-                )}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {onResendVerification ? (
-                  <button
-                    type="button"
-                    onClick={onResendVerification}
-                    className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl bg-[#111E19] border border-[#F59E0B]/50 text-xs font-semibold text-[#FCD34D] hover:bg-[#F59E0B]/15 transition-colors cursor-pointer"
-                  >
-                    <MailCheck className="w-4 h-4" aria-hidden="true" />
-                    {t('Resend verification email', 'የማረጋገጫ ኢሜይል እንደገና ላክ')}
-                  </button>
-                ) : null}
-                {onRefreshAuth ? (
-                  <button
-                    type="button"
-                    onClick={onRefreshAuth}
-                    className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl bg-[#10B981] text-[#041A12] text-xs font-semibold hover:bg-[#22C55E] transition-colors cursor-pointer"
-                  >
-                    <Check className="w-4 h-4" aria-hidden="true" />
-                    {t("I've verified — refresh", 'አረጋግጫለሁ — አድስ')}
-                  </button>
-                ) : null}
-              </div>
-            </div>
+    <div className="space-y-6">
+      {/* Yango-style centered avatar header */}
+      <div className="flex flex-col items-center text-center py-2 space-y-2">
+        <div className="w-24 h-24 rounded-full bg-[#F4F4F5] flex items-center justify-center ring-4 ring-[#FFD400]/50">
+          <UserIcon className="w-10 h-10 text-[#111111]" strokeWidth={1.8} aria-hidden="true" />
+        </div>
+        <div className="space-y-0.5">
+          <h1 className="text-2xl font-bold text-[#111111]">{profile.fullName}</h1>
+          <p className="text-sm font-mono text-[#7A7E87]">{profile.phone}</p>
+          {authEmail ? (
+            <p className="text-xs text-[#7A7E87]">{authEmail}</p>
           ) : null}
-          {isSignedIn ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm font-medium text-[#A6BEB4] hover:text-[#F1F7F4] hover:border-[#325447] transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
-              {t('Sign out', 'ውጣ')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              disabled={authBusy}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#111E19] border border-[#10B981]/60 text-sm font-semibold text-[#10B981] hover:bg-[#10B981]/10 transition-colors cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" aria-hidden="true" />
-              {authBusy ? t('Opening...', 'በመክፈት ላይ...') : t('Sign in / Sign up', 'ግባ / ተመዝገብ')}
-            </button>
-          )}
-        </section>
+        </div>
       </div>
 
-      {/* Vehicles & Per-Plate Daily Quota */}
-      <div className="lg:col-span-7 space-y-6">
-        <section className="bg-[#172922] border border-[#243E34] rounded-2xl overflow-hidden">
-          <div className="px-6 py-5 border-b border-[#243E34]">
-            <h2 className="text-base font-semibold text-[#F1F7F4]">
-              {t('Registered Vehicles', 'የተመዘገቡ ተሽከርካሪዎች')}
+      <div className="grid lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Grouped soft-gray profile & account blocks */}
+        <div className="lg:col-span-5 space-y-5">
+          <section className="bg-[#F4F4F5] rounded-[28px] p-6 space-y-4">
+            <h2 className="text-base font-bold text-[#111111]">
+              {t('Driver Details', 'የሾፌር መረጃ')}
             </h2>
-            <p className="text-xs text-[#769186] mt-1">
-              {t(
-                'Select the active plate used for your next station queue reservation. Each plate is limited to 1 benzine refill per day.',
-                'ለቀጣዩ የተራ መያዣዎ የሚጠቀሙትን ታርጋ ይምረጡ። እያንዳንዱ ታርጋ በቀን 1 ጊዜ ቤንዚን ብቻ መሙላት ይችላል።',
-              )}
-            </p>
-          </div>
 
-          <ul className="divide-y divide-[#243E34]">
-            {vehicles.map((v) => {
-              const plateKey = sanitizePlateKey(v.plateNumber);
-              const qRecord = quotas.find(
-                (q) => q.dateKey === today && sanitizePlateKey(q.plateNumber) === plateKey,
-              );
-              const isLocked = Boolean(qRecord?.locked || (qRecord && qRecord.usedCount >= 1));
-              const isSelected = v.id === selectedVehicleId;
+            <form onSubmit={handleProfileSave} className="space-y-3.5">
+              <div className="space-y-1">
+                <label htmlFor="driver-name" className="text-xs font-semibold text-[#5C5F66]">
+                  {t('Full name', 'ሙሉ ስም')}
+                </label>
+                <input
+                  id="driver-name"
+                  type="text"
+                  maxLength={FIELD_LIMITS.NAME_MAX}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full min-h-[48px] px-4 rounded-2xl bg-white text-sm text-[#111111] focus:ring-2 focus:ring-[#FFD400] outline-none"
+                />
+              </div>
 
-              return (
-                <li
-                  key={v.id}
-                  className={`px-6 py-4 flex flex-wrap items-center justify-between gap-4 transition-colors ${
-                    isSelected ? 'bg-[#111E19]/70' : ''
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectVehicleId(v.id)}
-                    className="flex items-center gap-3.5 text-left min-w-0 flex-1 cursor-pointer"
-                  >
-                    <span
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
-                        isSelected
-                          ? 'bg-[#10B981]/15 border-[#10B981] text-[#10B981]'
-                          : 'bg-[#111E19] border-[#243E34] text-[#769186]'
-                      }`}
-                    >
-                      <Car className="w-4 h-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-mono text-sm font-semibold text-[#F1F7F4] tabular-nums">
-                        {v.plateNumber}
-                      </p>
-                      <p className="text-xs text-[#769186] truncate">
-                        {v.label} · {getVehicleTypeLabel(v.vehicleType, lang)}
-                      </p>
-                    </div>
-                  </button>
+              <div className="space-y-1">
+                <label htmlFor="driver-phone" className="text-xs font-semibold text-[#5C5F66]">
+                  {t('Phone number', 'ስልክ ቁጥር')}
+                </label>
+                <input
+                  id="driver-phone"
+                  type="tel"
+                  maxLength={FIELD_LIMITS.PHONE_MAX}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full min-h-[48px] px-4 rounded-2xl bg-white text-sm font-mono text-[#111111] focus:ring-2 focus:ring-[#FFD400] outline-none"
+                />
+              </div>
 
-                  <div className="flex items-center gap-4 shrink-0">
-                    <span
-                      className={`text-xs font-medium ${
-                        isLocked ? 'text-[#F59E0B]' : 'text-[#10B981]'
-                      }`}
-                    >
-                      {isLocked ? t('0/1 Locked', '0/1 ተቆልፏል') : t('1/1 Eligible', '1/1 ዝግጁ')}
-                    </span>
+              {profileError ? (
+                <p className="text-xs font-medium text-[#DC2626]" role="alert">
+                  {profileError}
+                </p>
+              ) : null}
 
-                    <button
-                      type="button"
-                      onClick={() => onSelectVehicleId(v.id)}
-                      className={`min-h-[36px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#10B981] text-[#041A12]'
-                          : 'bg-[#111E19] border border-[#243E34] text-[#A6BEB4] hover:text-[#F1F7F4]'
-                      }`}
-                    >
-                      {isSelected ? t('Active', 'የተመረጠ') : t('Use plate', 'ታርጋውን ተጠቀም')}
-                    </button>
+              <button
+                type="submit"
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-2xl bg-[#FFD400] text-[#111111] text-sm font-bold hover:bg-[#F5C700] transition-colors cursor-pointer"
+              >
+                {profileSaved ? (
+                  <>
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                    {t('Saved', 'ተቀምጧል')}
+                  </>
+                ) : (
+                  t('Save driver details', 'የሾፌር መረጃ አስቀምጥ')
+                )}
+              </button>
+            </form>
+          </section>
 
-                    {vehicles.length > 1 ? (
+          <section className="bg-[#F4F4F5] rounded-[28px] overflow-hidden">
+            <div className="p-6 space-y-3">
+              <h2 className="text-base font-bold text-[#111111]">
+                {t('Account', 'መለያ')}
+              </h2>
+              <p className="text-xs text-[#5C5F66] leading-relaxed">
+                {isSignedIn
+                  ? t(
+                      `Signed in as ${authEmail || 'driver'}. Your profile, vehicles, and queue tokens sync across devices.`,
+                      `እንደ ${authEmail || 'ሾፌር'} ገብተዋል። መገለጫዎ፣ ተሽከርካሪዎችዎ እና የተራ ቶከኖችዎ በስልኮች መካከል ይመሳሰላሉ።`,
+                    )
+                  : t('Sign in to sync your account.', 'መለያዎን ለማመሳሰል ይግቡ።')}
+              </p>
+
+              {isSignedIn && !emailVerified && !isGoogleUser ? (
+                <div className="rounded-2xl bg-[#FEF3C7] p-3.5 space-y-3">
+                  <p className="text-xs text-[#92400E] leading-relaxed font-medium">
+                    {t(
+                      'Verify your email address to enable cloud saves. Check your inbox (and spam folder), then tap refresh.',
+                      'የክላውድ ማስቀመጫን ለማንቃት ኢሜይልዎን ያረጋግጡ። የማረጋገጫ ሊንኩን በኢሜይልዎ ውስጥ ይመልከቱ።',
+                    )}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {onResendVerification ? (
                       <button
                         type="button"
-                        onClick={() => onRemoveVehicle(v.id)}
-                        aria-label={t(`Remove ${v.plateNumber}`, `${v.plateNumber} አስወግድ`)}
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#769186] hover:text-[#F43F5E] transition-colors cursor-pointer"
+                        onClick={onResendVerification}
+                        className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl bg-white text-xs font-bold text-[#111111] cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        <MailCheck className="w-4 h-4" aria-hidden="true" />
+                        {t('Resend email', 'እንደገና ላክ')}
+                      </button>
+                    ) : null}
+                    {onRefreshAuth ? (
+                      <button
+                        type="button"
+                        onClick={onRefreshAuth}
+                        className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl bg-[#FFD400] text-[#111111] text-xs font-bold cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                        {t("I've verified — refresh", 'አረጋግጫለሁ — አድስ')}
                       </button>
                     ) : null}
                   </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-
-        {/* Add Vehicle Form */}
-        <section className="bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-4">
-          <h3 className="text-base font-semibold text-[#F1F7F4]">
-            {t('Add Vehicle', 'ተሽከርካሪ ጨምር')}
-          </h3>
-          <form onSubmit={handleAddVehicleSubmit} className="grid sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor="new-plate" className="text-xs font-medium text-[#A6BEB4]">
-                {t('License plate', 'የሰሌዳ ቁጥር')}
-              </label>
-              <input
-                id="new-plate"
-                type="text"
-                maxLength={FIELD_LIMITS.PLATE_MAX}
-                placeholder="SM 2-55104"
-                value={plate}
-                onChange={(e) => setPlate(e.target.value.toUpperCase())}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm font-mono text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
-              />
+                </div>
+              ) : null}
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="new-vehicle-type" className="text-xs font-medium text-[#A6BEB4]">
-                {t('Vehicle type', 'የተሽከርካሪ አይነት')}
-              </label>
-              <select
-                id="new-vehicle-type"
-                value={vehicleType}
-                onChange={(e) => setVehicleType(e.target.value as VehicleType)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] focus:border-[#10B981] outline-none"
-              >
-                {ALL_VEHICLE_TYPES.map((vt) => (
-                  <option key={vt} value={vt}>
-                    {getVehicleTypeLabel(vt, lang)}
-                  </option>
-                ))}
-              </select>
+            <div className="border-t border-[#E6E6EA]">
+              {isSignedIn ? (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="w-full min-h-[54px] px-6 flex items-center justify-between text-sm font-bold text-[#DC2626] hover:bg-[#EBEBEE] transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                    {t('Sign out', 'ውጣ')}
+                  </span>
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  disabled={authBusy}
+                  className="w-full min-h-[54px] px-6 flex items-center justify-between text-sm font-bold text-[#111111] hover:bg-[#EBEBEE] transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <LogIn className="w-4 h-4" aria-hidden="true" />
+                    {authBusy ? t('Opening...', 'በመክፈት ላይ...') : t('Sign in / Sign up', 'ግባ / ተመዝገብ')}
+                  </span>
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
+          </section>
+        </div>
 
-            <div className="sm:col-span-2 space-y-1.5">
-              <label htmlFor="new-vehicle-label" className="text-xs font-medium text-[#A6BEB4]">
-                {t('Label / model', 'ስም / ሞዴል')}
-              </label>
-              <input
-                id="new-vehicle-label"
-                type="text"
-                maxLength={FIELD_LIMITS.VEHICLE_LABEL_MAX}
-                placeholder={t('e.g. Hyundai Accent White', 'ለምሳሌ Hyundai Accent ነጭ')}
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
-              />
-            </div>
-
-            {vehicleError ? (
-              <p className="sm:col-span-2 text-xs text-[#F43F5E]" role="alert">
-                {vehicleError}
+        {/* Right: Vehicles & Add Vehicle */}
+        <div className="lg:col-span-7 space-y-5">
+          <section className="bg-[#F4F4F5] rounded-[28px] overflow-hidden">
+            <div className="px-6 py-5 border-b border-[#E6E6EA]">
+              <h2 className="text-base font-bold text-[#111111]">
+                {t('My Vehicles', 'የእኔ ተሽከርካሪዎች')}
+              </h2>
+              <p className="text-xs text-[#5C5F66] mt-0.5">
+                {t(
+                  'Tap a plate to make it active. Each plate allows 1 benzine refill per day.',
+                  'ታርጋውን ለመምረጥ ይጫኑ። እያንዳንዱ ታርጋ በቀን 1 ጊዜ ቤንዚን ብቻ ይሞላል።',
+                )}
               </p>
-            ) : null}
-
-            <div className="sm:col-span-2">
-              <button
-                type="submit"
-                disabled={addingVehicle}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                {addingVehicle ? t('Adding...', 'በመጨመር ላይ...') : t('Add vehicle', 'ተሽከርካሪ ጨምር')}
-              </button>
             </div>
-          </form>
-        </section>
+
+            {vehicles.length === 0 ? (
+              <p className="p-6 text-sm text-[#5C5F66]">
+                {t('No vehicles added yet. Add your first plate below.', 'ገና ምንም ተሽከርካሪ አልተጨመረም። ከታች ያስገቡ።')}
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#E6E6EA]">
+                {vehicles.map((v) => {
+                  const plateKey = sanitizePlateKey(v.plateNumber);
+                  const qRecord = quotas.find(
+                    (q) => q.dateKey === today && sanitizePlateKey(q.plateNumber) === plateKey,
+                  );
+                  const isLocked = Boolean(qRecord?.locked || (qRecord && qRecord.usedCount >= 1));
+                  const isSelected = v.id === selectedVehicleId;
+
+                  return (
+                    <li
+                      key={v.id}
+                      className={`px-6 py-4 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                        isSelected ? 'bg-[#FFF8CC]/70' : ''
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectVehicleId(v.id)}
+                        className="flex items-center gap-3.5 text-left min-w-0 flex-1 cursor-pointer"
+                      >
+                        <span
+                          className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                            isSelected ? 'bg-[#FFD400] text-[#111111]' : 'bg-white text-[#5C5F66]'
+                          }`}
+                        >
+                          <Car className="w-5 h-5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-mono text-sm font-bold text-[#111111] tabular-nums">
+                            {v.plateNumber}
+                          </p>
+                          <p className="text-xs text-[#5C5F66] truncate">
+                            {v.label} · {getVehicleTypeLabel(v.vehicleType, lang)}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span
+                          className={`text-xs font-bold ${
+                            isLocked ? 'text-[#B45309]' : 'text-[#16A34A]'
+                          }`}
+                        >
+                          {isLocked ? t('0/1 Locked', '0/1 ተቆልፏል') : t('1/1 Ready', '1/1 ዝግጁ')}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => onSelectVehicleId(v.id)}
+                          className={`min-h-[38px] px-3.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#111111] text-white'
+                              : 'bg-white text-[#111111] hover:bg-[#EBEBEE]'
+                          }`}
+                        >
+                          {isSelected ? t('Active', 'የተመረጠ') : t('Use', 'ተጠቀም')}
+                        </button>
+
+                        {vehicles.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveVehicle(v.id)}
+                            aria-label={t(`Remove ${v.plateNumber}`, `${v.plateNumber} አስወግድ`)}
+                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[#7A7E87] hover:text-[#DC2626] transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {/* Add Vehicle Form */}
+          <section className="bg-[#F4F4F5] rounded-[28px] p-6 space-y-4">
+            <h3 className="text-base font-bold text-[#111111]">
+              {t('Add Vehicle', 'ተሽከርካሪ ጨምር')}
+            </h3>
+            <form onSubmit={handleAddVehicleSubmit} className="grid sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1">
+                <label htmlFor="new-plate" className="text-xs font-semibold text-[#5C5F66]">
+                  {t('License plate', 'የሰሌዳ ቁጥር')}
+                </label>
+                <input
+                  id="new-plate"
+                  type="text"
+                  maxLength={FIELD_LIMITS.PLATE_MAX}
+                  placeholder="SM 2-55104"
+                  value={plate}
+                  onChange={(e) => setPlate(e.target.value.toUpperCase())}
+                  className="w-full min-h-[48px] px-4 rounded-2xl bg-white text-sm font-mono text-[#111111] placeholder:text-[#7A7E87] focus:ring-2 focus:ring-[#FFD400] outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="new-vehicle-type" className="text-xs font-semibold text-[#5C5F66]">
+                  {t('Vehicle type', 'የተሽከርካሪ አይነት')}
+                </label>
+                <select
+                  id="new-vehicle-type"
+                  value={vehicleType}
+                  onChange={(e) => setVehicleType(e.target.value as VehicleType)}
+                  className="w-full min-h-[48px] px-4 rounded-2xl bg-white text-sm text-[#111111] focus:ring-2 focus:ring-[#FFD400] outline-none"
+                >
+                  {ALL_VEHICLE_TYPES.map((vt) => (
+                    <option key={vt} value={vt}>
+                      {getVehicleTypeLabel(vt, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2 space-y-1">
+                <label htmlFor="new-vehicle-label" className="text-xs font-semibold text-[#5C5F66]">
+                  {t('Label / model', 'ስም / ሞዴል')}
+                </label>
+                <input
+                  id="new-vehicle-label"
+                  type="text"
+                  maxLength={FIELD_LIMITS.VEHICLE_LABEL_MAX}
+                  placeholder={t('e.g. Hyundai Accent White', 'ለምሳሌ Hyundai Accent ነጭ')}
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  className="w-full min-h-[48px] px-4 rounded-2xl bg-white text-sm text-[#111111] placeholder:text-[#7A7E87] focus:ring-2 focus:ring-[#FFD400] outline-none"
+                />
+              </div>
+
+              {vehicleError ? (
+                <p className="sm:col-span-2 text-xs font-medium text-[#DC2626]" role="alert">
+                  {vehicleError}
+                </p>
+              ) : null}
+
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={addingVehicle}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-2xl bg-[#FFD400] text-[#111111] text-sm font-bold hover:bg-[#F5C700] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  {addingVehicle ? t('Adding...', 'በመጨመር ላይ...') : t('Add vehicle', 'ተሽከርካሪ ጨምር')}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       </div>
     </div>
   );

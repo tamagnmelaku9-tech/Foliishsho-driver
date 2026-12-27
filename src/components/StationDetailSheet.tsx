@@ -155,152 +155,142 @@ export function StationDetailSheet({
         : t('Out of Stock', 'አልቋል');
 
   const stockColor = isClosed || isOutOfFuel
-    ? 'text-[#F43F5E]'
+    ? 'text-[#DC2626]'
     : station.benzineStatus === 'low'
-      ? 'text-[#F59E0B]'
-      : 'text-[#10B981]';
+      ? 'text-[#B45309]'
+      : 'text-[#16A34A]';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/70 backdrop-blur-sm md:p-6"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/45 backdrop-blur-xs md:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="station-sheet-title"
       onClick={onClose}
     >
       <div
-        className="w-full md:max-w-lg max-h-[90dvh] overflow-y-auto bg-[#172922] border-t md:border border-[#243E34] rounded-t-3xl md:rounded-2xl shadow-2xl"
+        className="w-full md:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-[28px] md:rounded-[28px] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile grab handle */}
         <div className="md:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1 rounded-full bg-[#325447]" aria-hidden="true" />
+          <div className="w-10 h-1 rounded-full bg-[#D4D4DA]" aria-hidden="true" />
         </div>
 
-        {/* Photographic banner header */}
-        <div className="relative h-32 w-full overflow-hidden md:rounded-t-2xl bg-[#111E19]">
-          <img
-            src="/src/assets/images/station_bay_evening_1798283118219.jpg"
-            alt={station.name}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover opacity-70"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#172922] via-[#172922]/55 to-transparent" />
+        {/* Yango-style sheet top header */}
+        <div className="px-5 md:px-6 pt-3 pb-2 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className={`text-xs font-bold ${stockColor}`}>
+              {stockLabel} · {station.is24h ? t('24h Open', '24 ሰዓት ክፍት') : station.hours}
+            </p>
+            <h2
+              id="station-sheet-title"
+              className="text-xl md:text-2xl font-bold text-[#111111] leading-snug tracking-tight mt-0.5"
+            >
+              {lang === 'am' && station.amharicName ? station.amharicName : station.name}
+            </h2>
+            {station.amharicName ? (
+              <p className="text-xs text-[#5C5F66] mt-0.5">
+                {lang === 'am' ? station.name : station.amharicName}
+              </p>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t('Close station details', 'የማደያ ዝርዝር ዝጋ')}
-            className="absolute top-3 right-3 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#0B1411]/80 border border-[#243E34] text-[#F1F7F4] hover:border-[#10B981] transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-[#F4F4F5] text-[#111111] hover:bg-[#EBEBEE] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
-          <div className="absolute bottom-3 left-5 right-5 flex items-center gap-2 text-xs font-medium">
-            <span className={stockColor}>{stockLabel}</span>
-            <span className="text-[#769186]" aria-hidden="true">·</span>
-            <span className="text-[#A6BEB4]">
-              {station.is24h ? t('24h Open', '24 ሰዓት ክፍት') : station.hours}
-            </span>
-          </div>
         </div>
 
-        <div className="p-5 md:p-6 space-y-5">
-          {/* Title & address */}
-          <div className="space-y-1.5">
-            <h2
-              id="station-sheet-title"
-              className="text-xl font-semibold text-[#F1F7F4] leading-snug"
-            >
-              {lang === 'am' && station.amharicName ? station.amharicName : station.name}
-            </h2>
-            {lang === 'am' && station.amharicName ? (
-              <p className="text-sm text-[#A6BEB4]">{station.name}</p>
-            ) : station.amharicName ? (
-              <p className="text-sm text-[#A6BEB4]">{station.amharicName}</p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#769186] pt-1">
-              <span className="inline-flex items-center gap-1 text-[#A6BEB4]">
-                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+        <div className="px-5 md:px-6 pb-6 space-y-5">
+          {/* Yango-style clean light map pin card */}
+          <div className="relative h-28 w-full rounded-2xl overflow-hidden bg-[#F5F5F2] border border-[#ECECEE]">
+            <svg viewBox="0 0 100 32" className="w-full h-full block" aria-hidden="true">
+              <path d="M 0 20 L 35 16 L 62 19 L 100 10" fill="none" stroke="#FFFFFF" strokeWidth="3.5" />
+              <path d="M 28 0 L 42 32" fill="none" stroke="#FFFFFF" strokeWidth="2.8" />
+              <path d="M 65 0 L 58 32" fill="none" stroke="#FFFFFF" strokeWidth="2.2" />
+              <path d="M 0 8 L 100 26" fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
+              <path d="M 0 0 L 14 0 C 16 12, 10 22, 14 32 L 0 32 Z" fill="#DDEEF5" />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="flex flex-col items-center">
+                <span className="w-10 h-10 rounded-xl bg-[#FFD400] text-[#111111] shadow-md flex items-center justify-center">
+                  <MapPin className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
+                </span>
+                <span className="w-0.5 h-3 bg-[#111111]" aria-hidden="true" />
+              </div>
+            </div>
+            <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#111111]">
+              <span className="bg-white/95 px-2.5 py-1 rounded-lg shadow-xs truncate">
                 {station.area}
+                {station.addressNote ? ` · ${station.addressNote}` : ''}
               </span>
-              {station.addressNote ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{station.addressNote}</span>
-                </>
-              ) : null}
               {station.plusCode ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={handleCopyCode}
-                    className="inline-flex items-center gap-1 font-mono text-[#10B981] hover:text-[#22C55E] cursor-pointer"
-                  >
-                    {station.plusCode}
-                    {copied ? (
-                      <Check className="w-3 h-3" aria-hidden="true" />
-                    ) : (
-                      <Copy className="w-3 h-3" aria-hidden="true" />
-                    )}
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="inline-flex items-center gap-1 bg-white/95 px-2.5 py-1 rounded-lg shadow-xs font-mono text-[#111111] pointer-events-auto cursor-pointer shrink-0"
+                >
+                  {station.plusCode}
+                  {copied ? (
+                    <Check className="w-3 h-3 text-[#16A34A]" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                  )}
+                </button>
               ) : null}
             </div>
           </div>
 
           {/* Coordinator vehicle type announcement */}
           <div
-            className={`rounded-xl p-3.5 border space-y-1 ${
-              isRestricted
-                ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40'
-                : 'bg-[#111E19] border-[#243E34]'
+            className={`rounded-2xl p-3.5 space-y-1 ${
+              isRestricted ? 'bg-[#FEF3C7]' : 'bg-[#F4F4F5]'
             }`}
           >
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <Car
-                className={`w-4 h-4 shrink-0 ${
-                  isRestricted ? 'text-[#F59E0B]' : 'text-[#10B981]'
-                }`}
-                aria-hidden="true"
-              />
-              <span className={isRestricted ? 'text-[#FCD34D]' : 'text-[#10B981]'}>
+            <div className="flex items-center gap-2 text-xs font-bold text-[#111111]">
+              <Car className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
                 {t('Wanted vehicle types:', 'የሚፈለጉ ተሽከርካሪዎች፡')} {allowedText}
               </span>
             </div>
             {station.vehicleAnnouncement ? (
-              <p className="text-xs text-[#F1F7F4] leading-relaxed pl-6">
+              <p className="text-xs text-[#3F4248] leading-relaxed pl-6">
                 {station.vehicleAnnouncement}
               </p>
             ) : null}
           </div>
 
           {/* Live queue snapshot strip */}
-          <div className="grid grid-cols-3 gap-4 py-4 border-y border-[#243E34]">
+          <div className="grid grid-cols-3 gap-3 py-3.5 border-y border-[#ECECEE]">
             <div>
-              <p className="text-xs text-[#769186]">{t('Waiting', 'በተራ')}</p>
-              <p className="text-xl font-semibold text-[#F1F7F4] tabular-nums mt-0.5">
+              <p className="text-xs text-[#7A7E87]">{t('Waiting', 'በተራ')}</p>
+              <p className="text-xl font-bold text-[#111111] tabular-nums mt-0.5">
                 {station.waitingCount}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#769186]">{t('Est. Wait', 'ግምታዊ ቆይታ')}</p>
-              <p className="text-xl font-semibold text-[#F1F7F4] tabular-nums mt-0.5">
+              <p className="text-xs text-[#7A7E87]">{t('Est. Wait', 'ግምታዊ ቆይታ')}</p>
+              <p className="text-xl font-bold text-[#111111] tabular-nums mt-0.5">
                 {isClosed
                   ? '—'
                   : estWait === 0
-                    ? t('<5 min', '<5 ደቂቃ')
-                    : `${estWait} ${t('min', 'ደቂቃ')}`}
+                    ? t('<5 min', '<5 ደ')
+                    : `${estWait} ${t('min', 'ደ')}`}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#769186]">{t('Now Serving', 'አሁን የሚስተናገድ')}</p>
-              <p className="text-lg font-mono font-semibold text-[#10B981] tabular-nums mt-1">
+              <p className="text-xs text-[#7A7E87]">{t('Now Serving', 'አሁን')}</p>
+              <p className="text-lg font-mono font-bold text-[#111111] tabular-nums mt-1">
                 {station.nowServingToken}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-[#769186]">
+          <div className="flex items-center gap-1.5 text-xs text-[#7A7E87]">
             <Clock className="w-3.5 h-3.5" aria-hidden="true" />
             <span>
               {t('Updated', 'የተዘመነው')} {formatRelativeMinutes(station.updatedAt)}
@@ -310,10 +300,10 @@ export function StationDetailSheet({
           {/* Vehicle & Liter Request */}
           {vehicles.length > 0 ? (
             <div className="space-y-4">
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <label
                   htmlFor="sheet-vehicle-select"
-                  className="block text-xs font-medium text-[#A6BEB4]"
+                  className="block text-xs font-semibold text-[#5C5F66]"
                 >
                   {t('Select vehicle plate', 'የተሽከርካሪ ሰሌዳ ይምረጡ')}
                 </label>
@@ -321,7 +311,7 @@ export function StationDetailSheet({
                   id="sheet-vehicle-select"
                   value={selectedVehicle?.id || ''}
                   onChange={(e) => onSelectVehicleId(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] font-mono focus:border-[#10B981] outline-none"
+                  className="w-full min-h-[48px] px-4 rounded-2xl bg-[#F4F4F5] text-sm text-[#111111] font-mono font-semibold focus:bg-white focus:ring-2 focus:ring-[#FFD400] outline-none"
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -333,10 +323,10 @@ export function StationDetailSheet({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[#A6BEB4]">
+                  <span className="font-semibold text-[#5C5F66]">
                     {t('Requested benzine', 'የሚፈለግ ቤንዚን')}
                   </span>
-                  <span className="font-mono text-[#F1F7F4] tabular-nums">{liters} L</span>
+                  <span className="font-mono font-bold text-[#111111] tabular-nums">{liters} L</span>
                 </div>
                 <div className="grid grid-cols-4 gap-2">
                   {LITER_PRESETS.map((preset) => (
@@ -344,10 +334,10 @@ export function StationDetailSheet({
                       key={preset}
                       type="button"
                       onClick={() => setLiters(preset)}
-                      className={`min-h-[44px] rounded-xl text-sm font-mono font-medium tabular-nums border transition-colors cursor-pointer ${
+                      className={`min-h-[46px] rounded-2xl text-sm font-mono font-bold tabular-nums transition-colors cursor-pointer ${
                         liters === preset
-                          ? 'bg-[#10B981]/15 border-[#10B981] text-[#10B981]'
-                          : 'bg-[#111E19] border-[#243E34] text-[#A6BEB4] hover:text-[#F1F7F4]'
+                          ? 'bg-[#FFD400] text-[#111111]'
+                          : 'bg-[#F4F4F5] text-[#5C5F66] hover:text-[#111111]'
                       }`}
                     >
                       {preset} L
@@ -363,7 +353,7 @@ export function StationDetailSheet({
                 onClose();
                 onOpenProfile();
               }}
-              className="w-full min-h-[44px] rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#10B981] font-medium hover:border-[#10B981] transition-colors cursor-pointer"
+              className="w-full min-h-[48px] rounded-2xl bg-[#F4F4F5] text-sm text-[#111111] font-bold hover:bg-[#EBEBEE] transition-colors cursor-pointer"
             >
               {t('Add your vehicle plate in Profile', 'በመገለጫ ውስጥ ሰሌዳ ያስገቡ')}
             </button>
@@ -371,11 +361,11 @@ export function StationDetailSheet({
 
           {/* Block reason / error message */}
           {blockReason ? (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-xs text-[#A6BEB4] leading-relaxed">
+            <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-[#F4F4F5] text-xs text-[#5C5F66] leading-relaxed">
               {isQuotaLocked ? (
-                <Lock className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
+                <Lock className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" aria-hidden="true" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
+                <AlertCircle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" aria-hidden="true" />
               )}
               <div className="space-y-1.5">
                 <p>{blockReason}</p>
@@ -386,7 +376,7 @@ export function StationDetailSheet({
                       onClose();
                       onOpenMyToken();
                     }}
-                    className="text-[#10B981] font-medium hover:underline cursor-pointer"
+                    className="text-[#111111] font-bold underline cursor-pointer"
                   >
                     {t('View active token', 'ንቁ ቶከን ይመልከቱ')}
                   </button>
@@ -396,17 +386,17 @@ export function StationDetailSheet({
           ) : null}
 
           {error ? (
-            <p className="text-xs text-[#F43F5E]" role="alert">
+            <p className="text-xs font-medium text-[#DC2626]" role="alert">
               {error}
             </p>
           ) : null}
 
-          {/* Primary action */}
+          {/* Primary Yango-Yellow CTA */}
           {!isSignedIn ? (
             <button
               type="button"
               onClick={onRequireSignIn}
-              className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#10B981] text-[#041A12] text-sm font-bold hover:bg-[#22C55E] transition-colors cursor-pointer"
+              className="w-full min-h-[54px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFD400] text-[#111111] text-[15px] font-bold hover:bg-[#F5C700] transition-colors cursor-pointer"
             >
               <LogIn className="w-4 h-4" aria-hidden="true" />
               {t('Sign In / Sign Up to Join Queue', 'ተራ ለመያዝ ይግቡ / ይመዝገቡ')}
@@ -416,14 +406,14 @@ export function StationDetailSheet({
               type="button"
               disabled={!canJoin}
               onClick={handleSubmit}
-              className="w-full min-h-[48px] rounded-xl bg-[#10B981] text-[#041A12] text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="w-full min-h-[54px] rounded-2xl bg-[#FFD400] text-[#111111] text-[15px] font-bold hover:bg-[#F5C700] active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               {joining
                 ? t('Issuing digital token...', 'ዲጂታል ቶከን እየወጣ ነው...')
                 : canJoin
                   ? t(
-                      `Join Queue · Position #${station.waitingCount + 1}`,
-                      `ተራ ይያዙ · ቦታ #${station.waitingCount + 1}`,
+                      `Join Queue · Est. ${estWait === 0 ? '<5' : estWait} min`,
+                      `ተራ ይያዙ · ግምታዊ ${estWait === 0 ? '<5' : estWait} ደቂቃ`,
                     )
                   : isQuotaLocked
                     ? t('Daily Quota Locked (0/1 Remaining)', 'የቀን ኮታ ተቆልፏል (0/1)')

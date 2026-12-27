@@ -19,44 +19,36 @@ export function QuotaBanner({
   return (
     <section
       aria-label={t('Daily benzine refill quota', 'የቀን ቤንዚን ኮታ')}
-      className={`rounded-3xl p-4 sm:p-5 border transition-colors ${
-        isLocked
-          ? 'bg-[#2A2213] border-[#F59E0B]/40'
-          : 'bg-[#14261E] border-[#243E34]'
+      className={`rounded-3xl p-4 sm:p-5 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        isLocked ? 'bg-[#FEF3C7]' : 'bg-[#F4F4F5]'
       }`}
     >
-      <div className="flex items-center gap-3.5">
+      <div className="flex items-center gap-3.5 min-w-0">
         <div
-          className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-            isLocked
-              ? 'bg-[#F59E0B]/20 text-[#F59E0B]'
-              : 'bg-[#10B981]/20 text-[#10B981]'
+          className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+            isLocked ? 'bg-[#111111] text-[#FFD400]' : 'bg-[#FFD400] text-[#111111]'
           }`}
         >
           {isLocked ? (
-            <Lock className="w-6 h-6" aria-hidden="true" />
+            <Lock className="w-5 h-5" aria-hidden="true" />
           ) : (
-            <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           )}
         </div>
 
         <div className="min-w-0 flex-1">
-          <p
-            className={`text-base font-bold leading-tight ${
-              isLocked ? 'text-[#FCD34D]' : 'text-[#F1F7F4]'
-            }`}
-          >
+          <p className="text-[15px] font-bold leading-tight text-[#111111]">
             {isLocked
               ? t('Refill done today', 'ዛሬ ሞልተዋል')
               : t('Ready for 1 refill today', 'ዛሬ 1 ጊዜ መሙላት ይችላሉ')}
           </p>
-          <p className="text-xs text-[#A6BEB4] mt-0.5 truncate">
+          <p className="text-xs text-[#5C5F66] mt-0.5 truncate">
             {isLocked
               ? t(
-                  `Done at ${quota?.stationName || 'a station'}`,
+                  `Completed at ${quota?.stationName || 'a station'}`,
                   `በ${quota?.stationName || 'ማደያ'} ተሞልቷል`,
                 )
-              : t('1 refill per day for this car', 'በቀን 1 ጊዜ ብቻ ለዚህ መኪና')}
+              : t('1 refill per car per day', 'በቀን 1 ጊዜ ብቻ ለዚህ መኪና')}
           </p>
         </div>
       </div>
@@ -64,23 +56,20 @@ export function QuotaBanner({
       <button
         type="button"
         onClick={onManageVehicles}
-        className="mt-3.5 w-full min-h-[48px] px-4 rounded-2xl bg-[#0B1411]/70 border border-[#243E34] active:scale-[0.99] transition-transform flex items-center justify-between gap-3 cursor-pointer"
+        className="w-full sm:w-auto min-h-[44px] px-4 rounded-2xl bg-white active:scale-[0.99] transition-transform flex items-center justify-between gap-3 cursor-pointer shadow-[0_1px_3px_rgba(17,17,17,0.06)]"
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Car className="w-4 h-4 text-[#10B981] shrink-0" aria-hidden="true" />
-          <span className="font-mono text-sm font-semibold text-[#F1F7F4] tabular-nums whitespace-nowrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <Car className="w-4 h-4 text-[#111111] shrink-0" aria-hidden="true" />
+          <span className="font-mono text-sm font-bold text-[#111111] tabular-nums whitespace-nowrap">
             {vehicle ? vehicle.plateNumber : t('Add car', 'መኪና ጨምር')}
           </span>
           {vehicle ? (
-            <span className="text-xs text-[#769186] truncate">
+            <span className="text-xs text-[#7A7E87] truncate">
               · {getVehicleTypeLabel(vehicle.vehicleType, lang)}
             </span>
           ) : null}
         </div>
-        <div className="flex items-center gap-1 text-xs font-medium text-[#10B981] shrink-0">
-          <span>{t('Change', 'ቀይር')}</span>
-          <ChevronRight className="w-4 h-4" aria-hidden="true" />
-        </div>
+        <ChevronRight className="w-4 h-4 text-[#111111] shrink-0" aria-hidden="true" />
       </button>
     </section>
   );

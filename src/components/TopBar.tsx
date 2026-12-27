@@ -25,30 +25,32 @@ export function TopBar({
 
   const navItems: { id: DriverTab; label: string }[] = [
     { id: 'stations', label: t('Stations', 'ማደያዎች') },
-    { id: 'token', label: t('My Token', 'የእኔ ቶከን') },
+    { id: 'token', label: t('My Turn', 'ተራዬ') },
     { id: 'history', label: t('History', 'ታሪክ') },
     { id: 'profile', label: t('Profile', 'መገለጫ') },
   ];
 
   return (
-    <header className="sticky top-0 z-30 h-[56px] md:h-[64px] bg-[#0B1411]/92 backdrop-blur-md border-b border-[#243E34]">
+    <header className="sticky top-0 z-30 h-[58px] md:h-[64px] bg-white/95 backdrop-blur-md border-b border-[#EFEFF2]">
       <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4 md:gap-8">
-        {/* Zone 1: Single brand wordmark */}
+        {/* Zone 1: Single brand wordmark (Yango-inspired crisp bold display) */}
         <button
           type="button"
           onClick={() => onSelectTab('stations')}
-          className="text-xl md:text-[22px] font-bold tracking-tight text-[#F1F7F4] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#10B981] transition-colors"
+          className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <span>ፎሊሾ</span>
-          <span className="hidden sm:inline text-sm font-medium text-[#769186] ml-1.5">
+          <span className="text-[22px] md:text-[24px] font-bold tracking-tight text-[#111111]">
+            ፎሊሾ
+          </span>
+          <span className="hidden sm:inline text-sm font-bold text-[#111111] bg-[#FFD400] px-1.5 py-0.5 rounded-md leading-none">
             Foliishsho
           </span>
         </button>
 
-        {/* Zone 2: Clean single-line navigation links */}
+        {/* Zone 2: Clean single-line navigation links (desktop) */}
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-6 text-sm font-medium"
+          className="hidden md:flex items-center gap-7 text-sm font-semibold"
         >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -59,20 +61,20 @@ export function TopBar({
                 onClick={() => onSelectTab(item.id)}
                 className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-[#F1F7F4]'
-                    : 'text-[#A6BEB4] hover:text-[#F1F7F4]'
+                    ? 'text-[#111111]'
+                    : 'text-[#7A7E87] hover:text-[#111111]'
                 }`}
               >
                 {item.label}
                 {item.id === 'token' && hasActiveTicket ? (
-                  <span className="ml-1.5 text-xs font-mono tabular-nums text-[#10B981]">
+                  <span className="ml-1.5 text-xs font-mono tabular-nums text-[#B45309]">
                     (1)
                   </span>
                 ) : null}
                 {isActive ? (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 right-0 -bottom-[19px] h-[2px] bg-[#10B981]"
+                    className="absolute left-0 right-0 -bottom-[19px] h-[3px] rounded-full bg-[#FFD400]"
                   />
                 ) : null}
               </button>
@@ -80,7 +82,7 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: Language + primary action */}
+        {/* Zone 3: Language + account */}
         <div className="flex items-center gap-2 shrink-0">
           <LanguageToggle />
 
@@ -88,9 +90,9 @@ export function TopBar({
             <button
               type="button"
               onClick={() => onSelectTab('profile')}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#172922] border border-[#243E34] text-xs md:text-sm font-medium text-[#F1F7F4] hover:border-[#10B981]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[120px] md:max-w-[160px]"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F4F4F5] text-xs md:text-sm font-semibold text-[#111111] hover:bg-[#EBEBEE] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[120px] md:max-w-[160px]"
             >
-              <UserCheck className="w-4 h-4 text-[#10B981] shrink-0" aria-hidden="true" />
+              <UserCheck className="w-4 h-4 text-[#111111] shrink-0" aria-hidden="true" />
               <span className="truncate">{userName?.split(' ')[0] || t('Account', 'መለያ')}</span>
             </button>
           ) : (
@@ -98,7 +100,7 @@ export function TopBar({
               type="button"
               onClick={onAuthAction}
               disabled={authBusy}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 md:px-4 py-1.5 rounded-xl bg-[#10B981] text-[#041A12] text-xs md:text-sm font-semibold hover:bg-[#22C55E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 md:px-4 py-1.5 rounded-xl bg-[#FFD400] text-[#111111] text-xs md:text-sm font-bold hover:bg-[#F5C700] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{authBusy ? '...' : t('Sign In', 'ግባ')}</span>

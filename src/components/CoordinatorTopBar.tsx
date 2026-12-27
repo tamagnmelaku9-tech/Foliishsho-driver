@@ -24,16 +24,18 @@ export function CoordinatorTopBar({
   ];
 
   return (
-    <header className="sticky top-0 z-30 h-[56px] md:h-[64px] bg-[#0B1411]/92 backdrop-blur-md border-b border-[#243E34]">
+    <header className="sticky top-0 z-30 h-[58px] md:h-[64px] bg-white/95 backdrop-blur-md border-b border-[#EFEFF2]">
       <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4 md:gap-8">
         {/* Zone 1: Single brand wordmark */}
         <button
           type="button"
           onClick={() => onSelectTab('queue')}
-          className="text-xl md:text-[22px] font-bold tracking-tight text-[#F1F7F4] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#10B981] transition-colors"
+          className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <span>ፎሊሾ</span>
-          <span className="hidden sm:inline text-sm font-medium text-[#769186] ml-1.5">
+          <span className="text-[22px] md:text-[24px] font-bold tracking-tight text-[#111111]">
+            ፎሊሾ
+          </span>
+          <span className="hidden sm:inline text-sm font-bold text-[#111111] bg-[#FFD400] px-1.5 py-0.5 rounded-md leading-none">
             Foliishsho
           </span>
         </button>
@@ -41,7 +43,7 @@ export function CoordinatorTopBar({
         {/* Zone 2: Concise single-line navigation links */}
         <nav
           aria-label="Coordinator navigation"
-          className="hidden md:flex items-center gap-6 text-sm font-medium"
+          className="hidden md:flex items-center gap-7 text-sm font-semibold"
         >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -52,15 +54,15 @@ export function CoordinatorTopBar({
                 onClick={() => onSelectTab(item.id)}
                 className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-[#F1F7F4]'
-                    : 'text-[#A6BEB4] hover:text-[#F1F7F4]'
+                    ? 'text-[#111111]'
+                    : 'text-[#7A7E87] hover:text-[#111111]'
                 }`}
               >
                 {item.label}
                 {isActive ? (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 right-0 -bottom-[19px] h-[2px] bg-[#10B981]"
+                    className="absolute left-0 right-0 -bottom-[19px] h-[3px] rounded-full bg-[#FFD400]"
                   />
                 ) : null}
               </button>
@@ -76,7 +78,7 @@ export function CoordinatorTopBar({
             type="button"
             onClick={onSignOut}
             aria-label={t('Sign out', 'ውጣ')}
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#172922] border border-[#243E34] text-xs md:text-sm font-medium text-[#A6BEB4] hover:text-[#F1F7F4] hover:border-[#325447] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[140px]"
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F4F4F5] text-xs md:text-sm font-semibold text-[#111111] hover:bg-[#EBEBEE] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[140px]"
           >
             <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="truncate hidden sm:inline">

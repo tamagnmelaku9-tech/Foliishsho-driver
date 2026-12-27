@@ -113,15 +113,15 @@ export function LanguageToggle({ className = '' }: { className?: string }) {
     <div
       role="group"
       aria-label="Language switcher"
-      className={`inline-flex items-center p-0.5 rounded-xl bg-[#111E19] border border-[#243E34] shrink-0 ${className}`}
+      className={`inline-flex items-center p-0.5 rounded-xl bg-[#F4F4F5] shrink-0 ${className}`}
     >
       <button
         type="button"
         onClick={() => setLang('en')}
         className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           lang === 'en'
-            ? 'bg-[#10B981] text-[#041A12]'
-            : 'text-[#A6BEB4] hover:text-[#F1F7F4]'
+            ? 'bg-[#FFD400] text-[#111111] shadow-xs'
+            : 'text-[#5C5F66] hover:text-[#111111]'
         }`}
       >
         EN
@@ -131,8 +131,8 @@ export function LanguageToggle({ className = '' }: { className?: string }) {
         onClick={() => setLang('am')}
         className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           lang === 'am'
-            ? 'bg-[#10B981] text-[#041A12]'
-            : 'text-[#A6BEB4] hover:text-[#F1F7F4]'
+            ? 'bg-[#FFD400] text-[#111111] shadow-xs'
+            : 'text-[#5C5F66] hover:text-[#111111]'
         }`}
       >
         አማ

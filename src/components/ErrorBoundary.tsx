@@ -42,17 +42,19 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#172922] border border-[#243E34] rounded-2xl p-6 space-y-4">
-            <div className="flex items-center gap-3 text-[#F59E0B]">
-              <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <h1 className="text-lg font-semibold text-[#F1F7F4]">Unable to display view</h1>
+        <div className="min-h-dvh bg-white text-[#111111] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#F4F4F5] border border-[#E6E6EA] rounded-[28px] p-6 space-y-4">
+            <div className="flex items-center gap-3 text-[#111111]">
+              <div className="w-10 h-10 rounded-full bg-[#FFD400] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-[#111111]" aria-hidden="true" />
+              </div>
+              <h1 className="text-lg font-bold text-[#111111]">Unable to display view</h1>
             </div>
-            <p className="text-sm text-[#A6BEB4] leading-relaxed">{this.state.message}</p>
+            <p className="text-sm text-[#52525B] leading-relaxed">{this.state.message}</p>
             <button
               type="button"
               onClick={this.handleReset}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#10B981] text-[#041A12] font-semibold text-sm hover:bg-[#22C55E] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-2.5 rounded-full bg-[#FFD400] text-[#111111] font-bold text-sm hover:bg-[#F5C700] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
               Try again

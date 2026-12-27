@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  ArrowRight,
   BellRing,
   Car,
   ChevronRight,
   Fuel,
   Map as MapIcon,
+  MapPin,
   Search,
   Ticket,
   X,
@@ -117,6 +119,25 @@ function saveLocalSnapshot(snapshot: LocalSnapshot) {
   }
 }
 
+const TOKEN_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function buildUniqueTokenCode(stationId: string): string {
+  const prefix = generateTokenPrefix(stationId);
+  const bytes = new Uint8Array(4);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 4; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += TOKEN_ALPHABET[bytes[i] % TOKEN_ALPHABET.length];
+  }
+  return `${prefix}-${suffix}`;
+}
+
 export default function App() {
   const { lang, t } = useLanguage();
   const initialLocal = useMemo(() => loadLocalSnapshot(), []);
@@ -126,8 +147,13 @@ export default function App() {
   const skipBroadcastRef = useRef(false);
   const notified10MinRef = useRef<Set<string>>(new Set());
   const seedAttemptedRef = useRef(false);
+  const joiningRef = useRef(false);
+  const stationListRef = useRef<HTMLElement | null>(null);
 
   const [fbReady, setFbReady] = useState(false);
+  const [pageVisible, setPageVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : !document.hidden,
+  );
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authVersion, setAuthVersion] = useState(0);
@@ -170,6 +196,14 @@ export default function App() {
   );
   const isCoordinatorAccount = isCoordinatorEmail(user?.email);
   const isAdminUser = Boolean(user && user.emailVerified && isCoordinatorAccount);
+
+  // Track tab visibility to pause background Firestore streams and preserve read quotas at scale
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVis = () => setPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   // Refresh every 15s for wait-time / 10-minute alert checks & relative timestamps
   useEffect(() => {
@@ -292,10 +326,10 @@ export default function App() {
     };
   }, []);
 
-  // Real-time stations listener (only after lazy Firebase client resolves)
+  // Real-time stations listener (paused automatically when tab is hidden)
   useEffect(() => {
     const bundle = fbRef.current;
-    if (!fbReady || !bundle) return;
+    if (!fbReady || !bundle || !pageVisible) return;
     const { db, fs } = bundle;
 
     try {
@@ -379,14 +413,15 @@ export default function App() {
     } catch (err) {
       console.warn('Could not subscribe to stations; using local fallback:', err);
     }
-  }, [fbReady, isAdminUser]);
+  }, [fbReady, isAdminUser, pageVisible]);
 
-  // Authenticated user's Firestore listeners (drivers see own; admin sees all queues/quotas/logs)
+  // Authenticated user's Firestore listeners (strictly bounded for 1M+ driver scale; paused when hidden)
   useEffect(() => {
     const bundle = fbRef.current;
     const uid = user?.uid;
-    if (!fbReady || !bundle || !uid) return;
+    if (!fbReady || !bundle || !uid || !pageVisible) return;
     const { db, fs } = bundle;
+    const activeDateKey = getEatDateKey();
 
     const unsubs: (() => void)[] = [];
     try {
@@ -451,8 +486,16 @@ export default function App() {
       );
 
       const ticketQuery = isAdminUser
-        ? fs.query(fs.collection(db, 'queueTickets'), fs.limit(100))
-        : fs.query(fs.collection(db, 'queueTickets'), fs.where('driverUid', '==', uid), fs.limit(50));
+        ? fs.query(
+            fs.collection(db, 'queueTickets'),
+            fs.where('dateKey', '==', activeDateKey),
+            fs.limit(100),
+          )
+        : fs.query(
+            fs.collection(db, 'queueTickets'),
+            fs.where('driverUid', '==', uid),
+            fs.limit(25),
+          );
 
       unsubs.push(
         fs.onSnapshot(
@@ -492,8 +535,16 @@ export default function App() {
       );
 
       const quotaQuery = isAdminUser
-        ? fs.query(fs.collection(db, 'dailyQuotas'), fs.limit(100))
-        : fs.query(fs.collection(db, 'dailyQuotas'), fs.where('driverUid', '==', uid), fs.limit(20));
+        ? fs.query(
+            fs.collection(db, 'dailyQuotas'),
+            fs.where('dateKey', '==', activeDateKey),
+            fs.limit(100),
+          )
+        : fs.query(
+            fs.collection(db, 'dailyQuotas'),
+            fs.where('driverUid', '==', uid),
+            fs.limit(15),
+          );
 
       unsubs.push(
         fs.onSnapshot(
@@ -522,8 +573,16 @@ export default function App() {
       );
 
       const logQuery = isAdminUser
-        ? fs.query(fs.collection(db, 'refillLogs'), fs.limit(100))
-        : fs.query(fs.collection(db, 'refillLogs'), fs.where('driverUid', '==', uid), fs.limit(50));
+        ? fs.query(
+            fs.collection(db, 'refillLogs'),
+            fs.where('dateKey', '==', activeDateKey),
+            fs.limit(100),
+          )
+        : fs.query(
+            fs.collection(db, 'refillLogs'),
+            fs.where('driverUid', '==', uid),
+            fs.limit(30),
+          );
 
       unsubs.push(
         fs.onSnapshot(
@@ -557,7 +616,7 @@ export default function App() {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [fbReady, user, authVersion, isAdminUser]);
+  }, [fbReady, user, authVersion, isAdminUser, pageVisible]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -838,6 +897,7 @@ export default function App() {
     vehicle: DriverVehicle,
     liters: number,
   ) => {
+    if (joiningRef.current) return;
     if (!user) {
       setAuthModalOpen(true);
       throw new Error(
@@ -889,34 +949,81 @@ export default function App() {
       );
     }
 
-    const prefix = generateTokenPrefix(station.id);
-    const nextNum = station.waitingCount + 21;
-    const tokenCode = `${prefix}-${String(nextNum).padStart(3, '0')}`;
-    const ticketId = `tkt-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const position = station.waitingCount + 1;
-    const estWait = position * station.avgServiceMinutes;
+    joiningRef.current = true;
+    const tokenCode = buildUniqueTokenCode(station.id);
+    const ticketId = `tkt-${todayEat}-${user.uid.slice(0, 8)}-${Date.now().toString(36)}`;
+    const position = Math.min(500, Math.max(1, station.waitingCount + 1));
+    const estWait = Math.min(600, position * station.avgServiceMinutes);
 
     const { db, fs } = bundle;
     try {
-      await fs.setDoc(fs.doc(db, 'queueTickets', ticketId), {
-        id: ticketId,
-        tokenCode,
-        driverUid: user.uid,
-        driverName: profile.fullName,
-        plateNumber: vehicle.plateNumber,
-        stationId: station.id,
-        stationName: station.name,
-        ...(station.plusCode ? { stationPlusCode: station.plusCode } : {}),
-        dateKey: todayEat,
-        position,
-        estimatedWaitMinutes: estWait,
-        requestedLiters: liters,
-        status: 'queued',
-        createdAt: fs.serverTimestamp(),
-        updatedAt: fs.serverTimestamp(),
+      await fs.runTransaction(db, async (tx) => {
+        const stationRef = fs.doc(db, 'stations', station.id);
+        const quotaRef = fs.doc(db, 'dailyQuotas', `${todayEat}_${user.uid}`);
+        const [stationSnap, quotaSnap] = await Promise.all([
+          tx.get(stationRef),
+          tx.get(quotaRef),
+        ]);
+        if (!stationSnap.exists()) {
+          throw new Error(
+            t('Station record is temporarily unavailable.', 'የማደያው መረጃ አሁን አይገኝም።'),
+          );
+        }
+        const liveStation = stationSnap.data();
+        if (!liveStation.isOpen || liveStation.benzineStatus === 'out') {
+          throw new Error(
+            t(
+              'This station just closed or ran out of benzine.',
+              'ይህ ማደያ አሁን ተዘግቷል ወይም ቤንዚን አልቋል።',
+            ),
+          );
+        }
+        if (quotaSnap.exists()) {
+          const liveQuota = quotaSnap.data();
+          if (liveQuota.locked || Number(liveQuota.usedCount ?? 0) >= 1) {
+            throw new Error(
+              t(
+                'Daily refill quota already used today (0/1 remaining).',
+                'የዛሬው የነዳጅ ኮታዎ ተጠናቋል (0/1 ቀሪ)።',
+              ),
+            );
+          }
+        }
+        const liveWaitCount = Number(liveStation.waitingCount ?? station.waitingCount);
+        const liveAvg = Number(liveStation.avgServiceMinutes ?? station.avgServiceMinutes);
+        const livePos = Math.min(500, Math.max(1, liveWaitCount + 1));
+        const liveEst = Math.min(600, livePos * liveAvg);
+
+        tx.set(fs.doc(db, 'queueTickets', ticketId), {
+          id: ticketId,
+          tokenCode,
+          driverUid: user.uid,
+          driverName: profile.fullName,
+          plateNumber: vehicle.plateNumber,
+          stationId: station.id,
+          stationName: station.name,
+          ...(station.plusCode ? { stationPlusCode: station.plusCode } : {}),
+          dateKey: todayEat,
+          position: livePos,
+          estimatedWaitMinutes: liveEst,
+          requestedLiters: liters,
+          status: 'queued',
+          createdAt: fs.serverTimestamp(),
+          updatedAt: fs.serverTimestamp(),
+        });
       });
     } catch (err) {
+      if (
+        err instanceof Error &&
+        !err.message.includes('permission') &&
+        !err.message.includes('PERMISSION_DENIED') &&
+        !err.message.includes('Missing or insufficient')
+      ) {
+        throw err;
+      }
       handleFirestoreError(err, OperationType.CREATE, `queueTickets/${ticketId}`);
+    } finally {
+      joiningRef.current = false;
     }
 
     setActiveStationId(null);
@@ -1456,13 +1563,15 @@ export default function App() {
   // --- Wait for initial auth check before showing sign-in or portal ---
   if (!authChecked) {
     return (
-      <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col items-center justify-center px-6">
-        <div className="text-center space-y-2">
-          <p className="text-2xl font-bold tracking-tight text-[#F1F7F4]">
-            <span>ፎሊሾ</span>
-            <span className="text-base font-medium text-[#769186] ml-2">Foliishsho</span>
-          </p>
-          <p className="text-xs text-[#A6BEB4]">{t('Loading...', 'በመጫን ላይ...')}</p>
+      <div className="min-h-dvh bg-white text-[#111111] flex flex-col items-center justify-center px-6">
+        <div className="text-center space-y-3">
+          <div className="inline-flex items-center gap-2">
+            <span className="text-3xl font-bold tracking-tight text-[#111111]">ፎሊሾ</span>
+            <span className="text-sm font-bold bg-[#FFD400] text-[#111111] px-2 py-0.5 rounded-md">
+              Foliishsho
+            </span>
+          </div>
+          <p className="text-xs font-medium text-[#7A7E87]">{t('Loading...', 'በመጫን ላይ...')}</p>
         </div>
       </div>
     );
@@ -1471,12 +1580,14 @@ export default function App() {
   // --- First Screen: Mandatory Sign In / Sign Up (no role selector) ---
   if (!user) {
     return (
-      <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
-        <header className="sticky top-0 z-30 h-[56px] md:h-[64px] bg-[#0B1411]/92 backdrop-blur-md border-b border-[#243E34]">
+      <div className="min-h-dvh bg-[#FAFAFB] text-[#111111] flex flex-col">
+        <header className="sticky top-0 z-30 h-[58px] md:h-[64px] bg-white/95 backdrop-blur-md border-b border-[#EFEFF2]">
           <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4">
-            <div className="text-xl md:text-[22px] font-bold tracking-tight text-[#F1F7F4] whitespace-nowrap shrink-0">
-              <span>ፎሊሾ</span>
-              <span className="hidden sm:inline text-sm font-medium text-[#769186] ml-1.5">
+            <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
+              <span className="text-[22px] md:text-[24px] font-bold tracking-tight text-[#111111]">
+                ፎሊሾ
+              </span>
+              <span className="hidden sm:inline text-sm font-bold bg-[#FFD400] text-[#111111] px-1.5 py-0.5 rounded-md leading-none">
                 Foliishsho
               </span>
             </div>
@@ -1497,7 +1608,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#172922] border border-[#10B981]/60 text-sm text-[#F1F7F4] shadow-xl whitespace-nowrap"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-[#111111] text-white text-sm font-medium shadow-xl whitespace-nowrap"
           >
             {toast}
           </div>
@@ -1509,7 +1620,7 @@ export default function App() {
   // --- Coordinator Portal (auto-routed strictly for authorized coordinator emails) ---
   if (isCoordinatorAccount) {
     return (
-      <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
+      <div className="min-h-dvh bg-white text-[#111111] flex flex-col">
         <CoordinatorTopBar
           activeTab={coordinatorTab}
           onSelectTab={setCoordinatorTab}
@@ -1521,9 +1632,9 @@ export default function App() {
           {!isAdminUser ? (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 text-xs text-[#FCD34D]"
+              className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#FEF3C7] text-xs text-[#92400E]"
             >
-              <p className="leading-relaxed">
+              <p className="leading-relaxed font-medium">
                 {t(
                   'Please verify your coordinator email address to activate live cloud sync across all devices.',
                   'ለውጦችን በሁሉም ስልኮች ላይ በቀጥታ ለማመሳሰል እባክዎ የአስተባባሪ ኢሜይልዎን ያረጋግጡ።',
@@ -1534,7 +1645,7 @@ export default function App() {
                   type="button"
                   onClick={handleResendVerification}
                   disabled={authBusy}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-[#F59E0B] text-[#0B1411] font-semibold hover:bg-[#FBBF24] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD400] text-[#111111] font-bold hover:bg-[#F5C700] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {t('Resend verification email', 'የማረጋገጫ ኢሜይል ላክ')}
                 </button>
@@ -1542,7 +1653,7 @@ export default function App() {
                   type="button"
                   onClick={handleRefreshAuth}
                   disabled={authBusy}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-[#172922] border border-[#F59E0B]/50 text-[#FCD34D] font-semibold hover:bg-[#1F362D] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-white text-[#111111] font-bold hover:bg-[#F4F4F5] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {t("I've verified — refresh", 'አረጋግጫለሁ — አድስ')}
                 </button>
@@ -1569,8 +1680,8 @@ export default function App() {
           />
         </main>
 
-        <footer className="border-t border-[#243E34] bg-[#0B1411]">
-          <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#769186]">
+        <footer className="border-t border-[#EFEFF2] bg-white">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7A7E87]">
             <span>ፎሊሾ (Foliishsho) · Station Coordinator Dashboard</span>
             <span>All updates sync immediately with the Driver App View</span>
           </div>
@@ -1580,7 +1691,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#172922] border border-[#10B981]/60 text-sm text-[#F1F7F4] shadow-xl whitespace-nowrap"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-[#111111] text-white text-sm font-medium shadow-xl whitespace-nowrap"
           >
             {toast}
           </div>
@@ -1595,9 +1706,13 @@ export default function App() {
     );
   }
 
-  // --- Driver Portal (auto-routed for all other signed-in emails) ---
+  // --- Driver Portal (Yango-Inspired Crisp White + Yellow Super-App Design) ---
+  const fastestWait = shortestWaitStation
+    ? shortestWaitStation.waitingCount * shortestWaitStation.avgServiceMinutes
+    : null;
+
   return (
-    <div className="min-h-dvh bg-[#0B1411] text-[#F1F7F4] flex flex-col">
+    <div className="min-h-dvh bg-white text-[#111111] flex flex-col">
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -1608,7 +1723,7 @@ export default function App() {
         authBusy={authBusy}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-24 md:pb-14 space-y-6 md:space-y-8">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-8 pt-4 md:pt-6 pb-28 md:pb-16 space-y-5 md:space-y-6">
         {/* Global 10-minute alert banner in Driver view */}
         {activeTicket &&
         activeRemainingMinutes !== null &&
@@ -1617,7 +1732,7 @@ export default function App() {
         dismissed10MinTicketId !== activeTicket.id ? (
           <div
             role="alert"
-            className="flex items-start justify-between gap-3 p-4 rounded-2xl bg-[#F59E0B]/15 border border-[#F59E0B]/60 text-[#FCD34D]"
+            className="flex items-start justify-between gap-3 p-4 rounded-2xl bg-[#FFD400] text-[#111111]"
           >
             <button
               type="button"
@@ -1626,7 +1741,7 @@ export default function App() {
             >
               <BellRing className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-0.5">
-                <p className="text-sm font-semibold">
+                <p className="text-sm font-bold">
                   {activeTicket.status === 'called'
                     ? t('Your turn has been called!', 'ተራዎ ተጠርቷል!')
                     : t(
@@ -1634,7 +1749,7 @@ export default function App() {
                         `ማሳሰቢያ፡ ለቶከን #${activeTicket.tokenCode} ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል`,
                       )}
                 </p>
-                <p className="text-xs text-[#FDE68A]/90">
+                <p className="text-xs text-[#111111]/80">
                   {t(
                     `Tap to open your pass at ${activeTicket.stationName}.`,
                     `ቶከንዎን ለመክፈት እዚህ ይጫኑ — ${activeTicket.stationName}።`,
@@ -1646,7 +1761,7 @@ export default function App() {
               type="button"
               aria-label={t('Dismiss notification', 'ማሳወቂያውን ዝጋ')}
               onClick={() => setDismissed10MinTicketId(activeTicket.id)}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-[#F59E0B]/20 cursor-pointer shrink-0"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-black/10 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -1654,133 +1769,148 @@ export default function App() {
         ) : null}
 
         {activeTab === 'stations' ? (
-          <div className="space-y-4">
-            {/* Simple Daily Status Card */}
-            <QuotaBanner
-              vehicle={selectedVehicle}
-              quota={activeQuotaForVehicle}
-              onManageVehicles={() => setActiveTab('profile')}
-            />
-
-            {/* Single Big Primary Action Button (Thumb-Friendly) */}
-            {activeTicket ? (
+          <div className="space-y-5 md:space-y-6">
+            {/* Compact Yango-style Location Header */}
+            <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => setActiveTab('token')}
-                className="w-full min-h-[68px] px-5 py-3.5 rounded-3xl bg-[#10B981] active:scale-[0.99] transition-transform text-[#041A12] flex items-center justify-between gap-4 cursor-pointer"
+                onClick={() => setShowMap((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-sm font-bold text-[#111111] cursor-pointer hover:opacity-75 transition-opacity"
               >
-                <div className="flex items-center gap-3.5 min-w-0 text-left">
-                  <span className="w-11 h-11 rounded-2xl bg-[#041A12]/15 flex items-center justify-center shrink-0">
-                    <Ticket className="w-6 h-6" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-base font-bold leading-tight truncate">
-                      {t(`My Turn #${activeTicket.tokenCode}`, `ተራዬ #${activeTicket.tokenCode}`)}
-                    </p>
-                    <p className="text-xs font-medium opacity-85 truncate mt-0.5">
-                      {activeRemainingMinutes !== null && activeRemainingMinutes > 0
-                        ? t(
-                            `About ${activeRemainingMinutes} min left · Tap to open`,
-                            `ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል · ለመክፈት ይጫኑ`,
-                          )
-                        : t('Tap to open your turn', 'ተራዎን ለመክፈት ይጫኑ')}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-6 h-6 shrink-0" aria-hidden="true" />
+                <MapPin className="w-4 h-4 text-[#111111]" aria-hidden="true" />
+                <span>{t('Hawassa, Sidama', 'ሀዋሳ፣ ሲዳማ')}</span>
+                <ChevronRight className="w-4 h-4 text-[#7A7E87]" aria-hidden="true" />
               </button>
-            ) : shortestWaitStation ? (
               <button
                 type="button"
-                onClick={() => setActiveStationId(shortestWaitStation.id)}
-                className="w-full min-h-[68px] px-5 py-3.5 rounded-3xl bg-[#10B981] active:scale-[0.99] transition-transform text-[#041A12] flex items-center justify-between gap-4 cursor-pointer"
+                onClick={() => setShowMap((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  showMap
+                    ? 'bg-[#FFD400] text-[#111111]'
+                    : 'bg-[#F4F4F5] text-[#111111] hover:bg-[#EBEBEE]'
+                }`}
               >
-                <div className="flex items-center gap-3.5 min-w-0 text-left">
-                  <span className="w-11 h-11 rounded-2xl bg-[#041A12]/15 flex items-center justify-center shrink-0">
-                    <Fuel className="w-6 h-6" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-base font-bold leading-tight">
-                      {t('Get Fastest Fuel Turn', 'ፈጣን የነዳጅ ተራ ያዝ')}
-                    </p>
-                    <p className="text-xs font-medium opacity-85 truncate mt-0.5">
-                      {lang === 'am' && shortestWaitStation.amharicName
-                        ? shortestWaitStation.amharicName
-                        : shortestWaitStation.name}{' '}
-                      ·{' '}
-                      {shortestWaitStation.waitingCount * shortestWaitStation.avgServiceMinutes}{' '}
-                      {t('min wait', 'ደቂቃ ቆይታ')}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-6 h-6 shrink-0" aria-hidden="true" />
+                <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                {showMap ? t('Hide Map', 'ካርታ ደብቅ') : t('Map', 'ካርታ')}
               </button>
-            ) : null}
+            </div>
 
-            {/* Simple Android Search Bar */}
-            <div className="relative">
-              <Search
-                className="w-5 h-5 text-[#769186] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            {/* Yango Signature 2-Tile Visual Service Hub */}
+            <div className="grid grid-cols-2 gap-3 md:gap-5">
+              {/* Tile 1: Find Fuel Stations */}
+              <button
+                type="button"
+                onClick={() => {
+                  setStationFilter('available');
+                  stationListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="group text-left flex flex-col gap-2 cursor-pointer"
+              >
+                <div className="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-[#F4F4F5] rounded-[26px] overflow-hidden flex items-center justify-center group-active:scale-[0.98] transition-transform">
+                  <img
+                    src="/src/assets/images/yango_fuel_tile_1798371987055.jpg"
+                    alt={t('Fuel stations with benzine', 'ቤንዚን ያላቸው ማደያዎች')}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                  />
+                </div>
+                <div className="px-1">
+                  <p className="text-[15px] md:text-base font-bold text-[#111111] leading-tight">
+                    {t('Fuel Stations', 'ነዳጅ ማደያ')}
+                    <span className="text-[#7A7E87] font-medium text-xs md:text-sm ml-1.5 tabular-nums">
+                      · {benzineReadyCount} {t('open', 'ክፍት')}
+                    </span>
+                  </p>
+                </div>
+              </button>
+
+              {/* Tile 2: Fastest Queue / My Active Turn */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeTicket) {
+                    setActiveTab('token');
+                  } else if (shortestWaitStation) {
+                    setActiveStationId(shortestWaitStation.id);
+                  }
+                }}
+                className="group text-left flex flex-col gap-2 cursor-pointer"
+              >
+                <div className="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-[#F4F4F5] rounded-[26px] overflow-hidden flex items-center justify-center group-active:scale-[0.98] transition-transform">
+                  <img
+                    src="/src/assets/images/yango_car_tile_1798371987857.jpg"
+                    alt={t('Fastest fuel queue turn', 'ፈጣን የነዳጅ ተራ')}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                  />
+                  {activeTicket ? (
+                    <span className="absolute top-2.5 right-2.5 bg-[#FFD400] text-[#111111] font-mono text-[11px] font-bold px-2 py-0.5 rounded-lg">
+                      #{activeTicket.tokenCode}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="px-1">
+                  <p className="text-[15px] md:text-base font-bold text-[#111111] leading-tight">
+                    {activeTicket
+                      ? t('My Turn', 'ተራዬ')
+                      : t('Fastest Turn', 'ፈጣን ተራ')}
+                    <span className="text-[#7A7E87] font-medium text-xs md:text-sm ml-1.5 tabular-nums">
+                      {activeTicket
+                        ? `· #${activeTicket.tokenCode}`
+                        : fastestWait !== null
+                          ? `· ${t(`from ${fastestWait} min`, `ከ${fastestWait} ደቂቃ`)}`
+                          : ''}
+                    </span>
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            {/* Yango Signature "Where to?" Search Bar */}
+            <div className="relative flex items-center bg-[#F4F4F5] rounded-2xl h-[56px] pl-2 pr-2 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#FFD400] transition-all">
+              <img
+                src="/src/assets/images/yango_search_car_1798371988174.jpg"
+                alt=""
                 aria-hidden="true"
+                referrerPolicy="no-referrer"
+                className="w-11 h-10 rounded-xl object-cover shrink-0 mix-blend-multiply"
               />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('Find station or area...', 'ማደያ ወይም አካባቢ ፈልግ...')}
-                className="w-full min-h-[52px] pl-12 pr-11 rounded-2xl bg-[#14261E] border border-[#243E34] text-[15px] text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
+                placeholder={t('Which station?', 'የትኛው ማደያ?')}
+                className="flex-1 min-w-0 h-full px-3 bg-transparent text-[16px] font-semibold text-[#111111] placeholder:text-[#111111]/75 outline-none"
               />
               {searchQuery ? (
                 <button
                   type="button"
                   aria-label={t('Clear search', 'ፍለጋ አጽዳ')}
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#769186] hover:text-[#F1F7F4] cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-[#EBEBEE] text-[#111111] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
-              ) : null}
+              ) : (
+                <button
+                  type="button"
+                  aria-label={t('Find fastest station', 'ፈጣን ማደያ ፈልግ')}
+                  onClick={() => {
+                    if (shortestWaitStation) setActiveStationId(shortestWaitStation.id);
+                  }}
+                  className="w-9 h-9 rounded-full bg-[#111111] text-white flex items-center justify-center shrink-0 hover:bg-[#2A2A2E] cursor-pointer"
+                >
+                  <ArrowRight className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+                </button>
+              )}
             </div>
 
-            {/* Simple Big Tap Filter Row + Map Toggle */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              {(
-                [
-                  { id: 'all', label: t('All', 'ሁሉም') },
-                  { id: 'available', label: t('Has Fuel', 'ቤንዚን አለ') },
-                  { id: 'short_wait', label: t('Short Line', 'አጭር ተራ') },
-                ] as { id: StationFilter; label: string }[]
-              ).map((f) => {
-                const active = stationFilter === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setStationFilter(f.id)}
-                    className={`min-h-[44px] px-4 rounded-2xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-[#F1F7F4] text-[#0B1411]'
-                        : 'bg-[#14261E] border border-[#243E34] text-[#A6BEB4]'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => setShowMap((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-2xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ml-auto ${
-                  showMap
-                    ? 'bg-[#10B981]/20 border border-[#10B981]/60 text-[#10B981]'
-                    : 'bg-[#14261E] border border-[#243E34] text-[#A6BEB4]'
-                }`}
-              >
-                <MapIcon className="w-4 h-4" aria-hidden="true" />
-                {showMap ? t('Hide Map', 'ካርታ ደብቅ') : t('Map', 'ካርታ')}
-              </button>
-            </div>
+            {/* Daily Quota & Active Vehicle Bar */}
+            <QuotaBanner
+              vehicle={selectedVehicle}
+              quota={activeQuotaForVehicle}
+              onManageVehicles={() => setActiveTab('profile')}
+            />
 
             {/* Optional Map Drawer */}
             {showMap ? (
@@ -1792,20 +1922,42 @@ export default function App() {
               />
             ) : null}
 
-            {/* Clean Android Tap-List of Fuel Stations */}
-            <section className="space-y-3 pt-1">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-base font-bold text-[#F1F7F4]">
-                  {t('Fuel Stations', 'የነዳጅ ማደያዎች')}
+            {/* Clean Yango-Style Station List */}
+            <section ref={stationListRef} className="space-y-3 pt-1 scroll-mt-20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-[#111111]">
+                  {t('Nearby Stations', 'በአቅራቢያ ያሉ ማደያዎች')}
                 </h2>
-                <span className="text-xs font-medium text-[#769186] tabular-nums">
-                  {t(`${benzineReadyCount} with fuel`, `${benzineReadyCount} ቤንዚን አላቸው`)}
-                </span>
+                <div className="flex items-center gap-1.5 overflow-x-auto">
+                  {(
+                    [
+                      { id: 'all', label: t('All', 'ሁሉም') },
+                      { id: 'available', label: t('Has Fuel', 'ቤንዚን አለ') },
+                      { id: 'short_wait', label: t('Short Line', 'አጭር ተራ') },
+                    ] as { id: StationFilter; label: string }[]
+                  ).map((f) => {
+                    const active = stationFilter === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setStationFilter(f.id)}
+                        className={`min-h-[38px] px-3.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-[#FFD400] text-[#111111]'
+                            : 'bg-[#F4F4F5] text-[#5C5F66] hover:text-[#111111]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {visibleStations.length === 0 ? (
-                <div className="bg-[#14261E] border border-[#243E34] rounded-3xl p-8 text-center space-y-3">
-                  <p className="text-sm text-[#F1F7F4] font-medium">
+                <div className="bg-[#F4F4F5] rounded-[26px] p-8 text-center space-y-3">
+                  <p className="text-sm text-[#111111] font-semibold">
                     {t('No stations found', 'ምንም ማደያ አልተገኘም')}
                   </p>
                   <button
@@ -1815,13 +1967,13 @@ export default function App() {
                       setStationFilter('all');
                       setSelectedCorridor('all');
                     }}
-                    className="min-h-[44px] px-5 rounded-2xl bg-[#10B981] text-[#041A12] text-sm font-semibold cursor-pointer"
+                    className="min-h-[44px] px-6 rounded-2xl bg-[#FFD400] text-[#111111] text-sm font-bold cursor-pointer"
                   >
                     {t('Show all stations', 'ሁሉንም አሳይ')}
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-8 divide-y divide-[#ECECEE] lg:divide-y-0">
                   {visibleStations.map((st) => {
                     const estWait = st.waitingCount * st.avgServiceMinutes;
                     const isOutOrClosed = !st.isOpen || st.benzineStatus === 'out';
@@ -1834,15 +1986,15 @@ export default function App() {
                           ? t('Low fuel', 'እያለቀ ነው')
                           : t('No fuel', 'አልቋል');
                     const iconBoxClass = isOutOrClosed
-                      ? 'bg-[#1D2B27] text-[#6F887E]'
+                      ? 'bg-[#F4F4F5] text-[#9CA3AF]'
                       : isLow
-                        ? 'bg-[#F59E0B]/18 text-[#F59E0B]'
-                        : 'bg-[#10B981]/18 text-[#10B981]';
+                        ? 'bg-[#FEF3C7] text-[#B45309]'
+                        : 'bg-[#FFF8CC] text-[#111111]';
                     const stockTextClass = isOutOrClosed
-                      ? 'text-[#769186]'
+                      ? 'text-[#7A7E87]'
                       : isLow
-                        ? 'text-[#FCD34D]'
-                        : 'text-[#10B981]';
+                        ? 'text-[#B45309]'
+                        : 'text-[#16A34A]';
                     const isRestricted =
                       Array.isArray(st.allowedVehicleTypes) &&
                       st.allowedVehicleTypes.length > 0 &&
@@ -1853,21 +2005,21 @@ export default function App() {
                         key={st.id}
                         type="button"
                         onClick={() => setActiveStationId(st.id)}
-                        className="w-full text-left bg-[#14261E] border border-[#243E34] active:bg-[#1A3127] active:scale-[0.99] rounded-3xl p-4 flex items-center gap-3.5 transition-all cursor-pointer"
+                        className="w-full text-left py-3.5 px-1.5 hover:bg-[#FAFAFB] active:scale-[0.995] lg:border-b lg:border-[#ECECEE] flex items-center gap-3.5 transition-all cursor-pointer"
                       >
-                        {/* Left Big Status Tile */}
+                        {/* Left Rounded Yango-Style Icon Box */}
                         <span
                           className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${iconBoxClass}`}
                         >
-                          <Fuel className="w-6 h-6" aria-hidden="true" />
+                          <Fuel className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
                         </span>
 
-                        {/* Middle Plain-Language Name & Area */}
+                        {/* Middle Name & Area */}
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <p className="text-[15px] font-bold text-[#F1F7F4] truncate leading-snug">
+                          <p className="text-[15px] font-bold text-[#111111] truncate leading-snug">
                             {lang === 'am' && st.amharicName ? st.amharicName : st.name}
                           </p>
-                          <div className="flex items-center gap-1.5 text-xs text-[#A6BEB4] truncate">
+                          <div className="flex items-center gap-1.5 text-xs text-[#7A7E87] truncate">
                             <span className={`font-semibold shrink-0 ${stockTextClass}`}>
                               {stockText}
                             </span>
@@ -1875,7 +2027,7 @@ export default function App() {
                             <span className="truncate">{st.area}</span>
                           </div>
                           {isRestricted || st.vehicleAnnouncement ? (
-                            <p className="flex items-center gap-1 text-xs text-[#FCD34D] truncate pt-0.5">
+                            <p className="flex items-center gap-1 text-xs font-medium text-[#92400E] truncate pt-0.5">
                               <Car className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               <span className="truncate">
                                 {formatAllowedVehiclesText(st.allowedVehicleTypes, lang)}
@@ -1885,30 +2037,51 @@ export default function App() {
                           ) : null}
                         </div>
 
-                        {/* Right Simple Wait Time & Queue Count */}
-                        <div className="flex items-center gap-2 shrink-0 text-right">
+                        {/* Right Quiet Wait Time (like Yango "12 min") */}
+                        <div className="shrink-0 text-right pl-2">
                           {isOutOrClosed ? (
-                            <span className="text-sm font-semibold text-[#769186]">—</span>
+                            <span className="text-xs font-semibold text-[#9CA3AF]">—</span>
                           ) : (
-                            <div>
-                              <p className="text-[17px] font-bold font-mono text-[#F1F7F4] tabular-nums leading-tight">
-                                {estWait}
-                                <span className="text-xs font-sans font-medium text-[#A6BEB4] ml-0.5">
-                                  {t('m', 'ደ')}
-                                </span>
+                            <>
+                              <p className="text-[14px] font-bold text-[#111111] tabular-nums leading-tight">
+                                {estWait} {t('min', 'ደቂቃ')}
                               </p>
-                              <p className="text-[11px] text-[#8FA89E] tabular-nums">
-                                {st.waitingCount} {t('ahead', 'መኪና')}
+                              <p className="text-[11px] text-[#7A7E87] tabular-nums mt-0.5">
+                                {st.waitingCount} {t('cars', 'መኪና')}
                               </p>
-                            </div>
+                            </>
                           )}
-                          <ChevronRight className="w-5 h-5 text-[#6F887E]" aria-hidden="true" />
                         </div>
                       </button>
                     );
                   })}
                 </div>
               )}
+            </section>
+
+            {/* Yango-Signature Bold Yellow Feature Banner */}
+            <section
+              aria-label={t('Fair queue promise', 'ፍትሃዊ ተራ')}
+              className="relative w-full rounded-[28px] overflow-hidden bg-[#FFD400] min-h-[140px] md:min-h-[176px] flex items-center"
+            >
+              <img
+                src="/src/assets/images/yango_promo_banner_1798371987789.jpg"
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover object-right"
+              />
+              <div className="relative z-10 max-w-[65%] md:max-w-[55%] p-5 md:p-8 space-y-1.5">
+                <h3 className="text-xl md:text-3xl font-bold text-[#111111] leading-[1.08] tracking-tight">
+                  {t('Fair queues for every driver', 'ለሁሉም እኩል እና ፍትሃዊ ተራ')}
+                </h3>
+                <p className="text-xs md:text-sm font-medium text-[#111111]/85 leading-snug">
+                  {t(
+                    '1 refill per vehicle each day across all 15 Hawassa stations.',
+                    'በ15ቱ የሀዋሳ ማደያዎች በቀን 1 ጊዜ ቤንዚን ብቻ።',
+                  )}
+                </p>
+              </div>
             </section>
           </div>
         ) : null}
@@ -1954,9 +2127,9 @@ export default function App() {
         ) : null}
       </main>
 
-      <footer className="hidden md:block border-t border-[#243E34] bg-[#0B1411]">
-        <div className="max-w-7xl mx-auto px-8 py-5 flex items-center justify-between text-xs text-[#769186]">
-          <span>ፎሊሾ (Foliishsho) · Hawassa Fuel Queue Driver Portal</span>
+      <footer className="hidden md:block border-t border-[#EFEFF2] bg-white">
+        <div className="max-w-6xl mx-auto px-8 py-5 flex items-center justify-between text-xs text-[#7A7E87]">
+          <span>ፎሊሾ (Foliishsho) · Hawassa Fuel Queue</span>
           <span>1 refill per driver per day · Resets 00:00 EAT</span>
         </div>
       </footer>
@@ -1986,7 +2159,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#172922] border border-[#10B981]/60 text-sm text-[#F1F7F4] shadow-xl whitespace-nowrap"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-[#111111] text-white text-sm font-medium shadow-xl whitespace-nowrap"
         >
           {toast}
         </div>

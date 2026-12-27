@@ -19,15 +19,15 @@ export function BottomNav({ activeTab, onSelectTab, hasActiveTicket }: BottomNav
     { id: 'stations', label: t('Fuel', 'ነዳጅ'), Icon: Fuel },
     { id: 'token', label: t('My Turn', 'ተራዬ'), Icon: Ticket },
     { id: 'history', label: t('History', 'ታሪክ'), Icon: Clock },
-    { id: 'profile', label: t('My Car', 'መኪናዬ'), Icon: User },
+    { id: 'profile', label: t('Profile', 'መገለጫ'), Icon: User },
   ];
 
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#101C17]/96 backdrop-blur-md border-t border-[#243E34] pb-safe"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/96 backdrop-blur-md border-t border-[#ECECEE] pb-safe"
     >
-      <div className="grid grid-cols-4 h-[68px] items-center px-2">
+      <div className="grid grid-cols-4 h-[64px] items-center px-2">
         {mobileTabs.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
           return (
@@ -38,27 +38,25 @@ export function BottomNav({ activeTab, onSelectTab, hasActiveTicket }: BottomNav
               className="flex flex-col items-center justify-center min-h-[48px] gap-1 active:scale-95 transition-transform cursor-pointer"
             >
               <span
-                className={`relative flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
-                  isActive
-                    ? 'bg-[#10B981]/22 text-[#10B981]'
-                    : 'text-[#8FA89E]'
+                className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
+                  isActive ? 'bg-[#FFD400] text-[#111111]' : 'text-[#7A7E87]'
                 }`}
               >
                 <Icon
-                  className="w-[21px] h-[21px]"
+                  className="w-[20px] h-[20px]"
                   strokeWidth={isActive ? 2.4 : 1.9}
                   aria-hidden="true"
                 />
-                {id === 'token' && hasActiveTicket ? (
+                {id === 'token' && hasActiveTicket && !isActive ? (
                   <span
                     aria-label={t('Active turn', 'ያለ ተራ')}
-                    className="absolute top-1 right-3.5 w-2 h-2 rounded-full bg-[#10B981]"
+                    className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-[#FFD400] ring-2 ring-white"
                   />
                 ) : null}
               </span>
               <span
                 className={`text-[11px] whitespace-nowrap leading-none ${
-                  isActive ? 'font-bold text-[#F1F7F4]' : 'font-medium text-[#8FA89E]'
+                  isActive ? 'font-bold text-[#111111]' : 'font-medium text-[#7A7E87]'
                 }`}
               >
                 {label}

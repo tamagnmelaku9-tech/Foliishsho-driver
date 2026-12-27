@@ -65,28 +65,28 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl md:text-3xl font-semibold text-[#F1F7F4]">
+          <h1 className="text-2xl md:text-3xl font-bold text-[#111111]">
             {t('Refill History', 'የመሙላት ታሪክ')}
           </h1>
-          <p className="text-sm text-[#A6BEB4]">
+          <p className="text-sm text-[#5C5F66]">
             {t(
               `${refillLogs.length} completed refills · `,
               `${refillLogs.length} የተጠናቀቁ መሙላቶች · `,
             )}
-            <span className="font-mono text-[#F1F7F4] tabular-nums">{totalLiters} L</span>{' '}
+            <span className="font-mono font-bold text-[#111111] tabular-nums">{totalLiters} L</span>{' '}
             {t('recorded', 'ተመዝግቧል')}
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
-          <div className="inline-flex p-1 bg-[#111E19] border border-[#243E34] rounded-xl">
+          <div className="inline-flex p-1 bg-[#F4F4F5] rounded-2xl">
             <button
               type="button"
               onClick={() => setSection('refills')}
-              className={`min-h-[38px] px-4 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] px-4 text-xs font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                 section === 'refills'
-                  ? 'bg-[#172922] text-[#10B981]'
-                  : 'text-[#769186] hover:text-[#F1F7F4]'
+                  ? 'bg-[#FFD400] text-[#111111]'
+                  : 'text-[#5C5F66] hover:text-[#111111]'
               }`}
             >
               {t('Completed Refills', 'የተጠናቀቁ መሙላቶች')}
@@ -94,10 +94,10 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
             <button
               type="button"
               onClick={() => setSection('tickets')}
-              className={`min-h-[38px] px-4 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] px-4 text-xs font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                 section === 'tickets'
-                  ? 'bg-[#172922] text-[#10B981]'
-                  : 'text-[#769186] hover:text-[#F1F7F4]'
+                  ? 'bg-[#FFD400] text-[#111111]'
+                  : 'text-[#5C5F66] hover:text-[#111111]'
               }`}
             >
               {t('All Queue Tokens', 'ሁሉም የተራ ቶከኖች')}
@@ -106,7 +106,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
 
           <div className="relative">
             <Search
-              className="w-4 h-4 text-[#769186] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#7A7E87] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -114,23 +114,23 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Search plate or station...', 'ታርጋ ወይም ማደያ ፈልግ...')}
-              className="w-full sm:w-56 min-h-[44px] pl-10 pr-3.5 rounded-xl bg-[#111E19] border border-[#243E34] text-sm text-[#F1F7F4] placeholder:text-[#769186] focus:border-[#10B981] outline-none"
+              className="w-full sm:w-56 min-h-[46px] pl-10 pr-3.5 rounded-2xl bg-[#F4F4F5] text-sm text-[#111111] placeholder:text-[#7A7E87] focus:bg-white focus:ring-2 focus:ring-[#FFD400] outline-none"
             />
           </div>
         </div>
       </div>
 
-      <div className="bg-[#172922] border border-[#243E34] rounded-2xl overflow-hidden">
+      <div className="bg-[#F4F4F5] rounded-[28px] overflow-hidden">
         {section === 'refills' ? (
           filteredRefills.length === 0 ? (
-            <p className="p-8 text-sm text-[#769186] text-center">
+            <p className="p-10 text-sm text-[#5C5F66] text-center">
               {t('No completed refills match your search.', 'ከፍለጋዎ ጋር የሚዛመድ የተጠናቀቀ መሙላት የለም።')}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#243E34] text-xs font-medium text-[#769186]">
+                  <tr className="border-b border-[#E6E6EA] text-xs font-bold text-[#7A7E87]">
                     <th className="py-3.5 px-5">{t('Token', 'ቶከን')}</th>
                     <th className="py-3.5 px-5">{t('Station', 'ማደያ')}</th>
                     <th className="py-3.5 px-5">{t('Plate', 'ታርጋ')}</th>
@@ -138,22 +138,22 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
                     <th className="py-3.5 px-5 text-right">{t('Date', 'ቀን')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#243E34] text-sm">
+                <tbody className="divide-y divide-[#E6E6EA] text-sm bg-white">
                   {filteredRefills.map((log) => (
-                    <tr key={log.id} className="hover:bg-[#1C3229]/60 transition-colors">
-                      <td className="py-4 px-5 font-mono text-[#10B981] tabular-nums whitespace-nowrap">
+                    <tr key={log.id} className="hover:bg-[#FAFAFB] transition-colors">
+                      <td className="py-4 px-5 font-mono font-bold text-[#111111] tabular-nums whitespace-nowrap">
                         #{log.tokenCode}
                       </td>
-                      <td className="py-4 px-5 text-[#F1F7F4] min-w-[220px]">
+                      <td className="py-4 px-5 font-medium text-[#111111] min-w-[220px]">
                         {log.stationName}
                       </td>
-                      <td className="py-4 px-5 font-mono text-[#A6BEB4] tabular-nums whitespace-nowrap">
+                      <td className="py-4 px-5 font-mono text-[#5C5F66] tabular-nums whitespace-nowrap">
                         {log.plateNumber}
                       </td>
-                      <td className="py-4 px-5 font-mono text-[#F1F7F4] tabular-nums text-right whitespace-nowrap">
+                      <td className="py-4 px-5 font-mono font-bold text-[#111111] tabular-nums text-right whitespace-nowrap">
                         {log.liters} L
                       </td>
-                      <td className="py-4 px-5 text-[#769186] text-right whitespace-nowrap tabular-nums">
+                      <td className="py-4 px-5 text-[#7A7E87] text-right whitespace-nowrap tabular-nums">
                         {log.dateKey}
                       </td>
                     </tr>
@@ -163,14 +163,14 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
             </div>
           )
         ) : filteredTickets.length === 0 ? (
-          <p className="p-8 text-sm text-[#769186] text-center">
+          <p className="p-10 text-sm text-[#5C5F66] text-center">
             {t('No queue tokens found.', 'ምንም የተራ ቶከን አልተገኘም።')}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#243E34] text-xs font-medium text-[#769186]">
+                <tr className="border-b border-[#E6E6EA] text-xs font-bold text-[#7A7E87]">
                   <th className="py-3.5 px-5">{t('Token', 'ቶከን')}</th>
                   <th className="py-3.5 px-5">{t('Station', 'ማደያ')}</th>
                   <th className="py-3.5 px-5">{t('Plate', 'ታርጋ')}</th>
@@ -178,32 +178,32 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
                   <th className="py-3.5 px-5 text-right">{t('Date', 'ቀን')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#243E34] text-sm">
+              <tbody className="divide-y divide-[#E6E6EA] text-sm bg-white">
                 {filteredTickets.map((ticket) => (
-                  <tr key={ticket.id} className="hover:bg-[#1C3229]/60 transition-colors">
-                    <td className="py-4 px-5 font-mono text-[#F1F7F4] tabular-nums whitespace-nowrap">
+                  <tr key={ticket.id} className="hover:bg-[#FAFAFB] transition-colors">
+                    <td className="py-4 px-5 font-mono font-bold text-[#111111] tabular-nums whitespace-nowrap">
                       #{ticket.tokenCode}
                     </td>
-                    <td className="py-4 px-5 text-[#F1F7F4] min-w-[220px]">
+                    <td className="py-4 px-5 font-medium text-[#111111] min-w-[220px]">
                       {ticket.stationName}
                     </td>
-                    <td className="py-4 px-5 font-mono text-[#A6BEB4] tabular-nums whitespace-nowrap">
+                    <td className="py-4 px-5 font-mono text-[#5C5F66] tabular-nums whitespace-nowrap">
                       {ticket.plateNumber}
                     </td>
-                    <td className="py-4 px-5 whitespace-nowrap">
+                    <td className="py-4 px-5 whitespace-nowrap font-semibold">
                       <span
                         className={
                           ticket.status === 'completed'
-                            ? 'text-[#10B981]'
+                            ? 'text-[#16A34A]'
                             : ticket.status === 'cancelled' || ticket.status === 'no_show'
-                              ? 'text-[#F43F5E]'
-                              : 'text-[#F59E0B]'
+                              ? 'text-[#DC2626]'
+                              : 'text-[#B45309]'
                         }
                       >
                         {statusLabel(ticket.status)}
                       </span>
                     </td>
-                    <td className="py-4 px-5 text-[#769186] text-right whitespace-nowrap tabular-nums">
+                    <td className="py-4 px-5 text-[#7A7E87] text-right whitespace-nowrap tabular-nums">
                       {ticket.dateKey}
                     </td>
                   </tr>

@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #0b1411;
-  --color-surface: #111e19;
-  --color-card: #172922;
-  --color-card-hover: #1c3229;
-  --color-border-subtle: #243e34;
-  --color-border-strong: #325447;
-  --color-emerald-primary: #10b981;
-  --color-emerald-bright: #22c55e;
-  --color-emerald-ink: #041a12;
-  --color-ink-primary: #f1f7f4;
-  --color-ink-secondary: #a6beb4;
-  --color-ink-muted: #769186;
-  --color-amber-warn: #f59e0b;
-  --color-rose-danger: #f43f5e;
+  --color-canvas: #ffffff;
+  --color-surface: #f4f4f5;
+  --color-surface-hover: #ebebee;
+  --color-border-subtle: #e8e8ec;
+  --color-border-strong: #d4d4da;
+  --color-brand-yellow: #ffd400;
+  --color-brand-yellow-hover: #f5c700;
+  --color-brand-yellow-soft: #fff8cc;
+  --color-ink-primary: #111111;
+  --color-ink-secondary: #5c5f66;
+  --color-ink-muted: #7a7e87;
+  --color-success: #16a34a;
+  --color-warn: #b45309;
+  --color-danger: #dc2626;
 
   --font-display: "Outfit", "Noto Sans Ethiopic", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, sans-serif;
@@ -23,17 +23,17 @@
 
 @layer base {
   html {
-    background-color: #0b1411;
-    color: #f1f7f4;
+    background-color: #ffffff;
+    color: #111111;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   body {
-    background-color: #0b1411;
-    color: #f1f7f4;
+    background-color: #ffffff;
+    color: #111111;
     min-height: 100dvh;
     overflow-x: hidden;
   }
@@ -44,7 +44,7 @@
   }
 
   *:focus-visible {
-    outline: 2px solid #10b981;
+    outline: 2px solid #111111;
     outline-offset: 2px;
   }
 }

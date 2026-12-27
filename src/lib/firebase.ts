@@ -84,7 +84,20 @@ export function loadFirebaseClient(): Promise<FirebaseClientBundle | null> {
       const existingApps = fbApp.getApps();
       const app =
         existingApps.length > 0 ? existingApps[0] : fbApp.initializeApp(firebaseConfig);
-      const db = fs.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      let db: Firestore;
+      try {
+        db = fs.initializeFirestore(
+          app,
+          {
+            localCache: fs.persistentLocalCache({
+              tabManager: fs.persistentMultipleTabManager(),
+            }),
+          },
+          firebaseConfig.firestoreDatabaseId,
+        );
+      } catch {
+        db = fs.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      }
       const auth = fbAuth.getAuth(app);
       const googleProvider = new fbAuth.GoogleAuthProvider();
       googleProvider.addScope('email');
