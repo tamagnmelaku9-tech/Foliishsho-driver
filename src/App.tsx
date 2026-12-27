@@ -69,6 +69,8 @@ import { TokenPassView } from './components/TokenPassView';
 import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
 import { AuthModal } from './components/AuthModal';
+import { PWAInstallPrompt } from './components/PWAInstallBanner';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 const LOCAL_STORAGE_KEY = 'fawlesho_shared_state_v2';
 const SYNC_CHANNEL_NAME = 'fawlesho_sync_v1';
@@ -1565,6 +1567,11 @@ export default function App() {
     return (
       <div className="min-h-dvh bg-white text-[#111111] flex flex-col items-center justify-center px-6">
         <div className="text-center space-y-3">
+          <img
+            src="/app-logo.png"
+            alt="Foliishsho logo"
+            className="w-16 h-16 rounded-2xl mx-auto shadow-md object-cover"
+          />
           <div className="inline-flex items-center gap-2">
             <span className="text-3xl font-bold tracking-tight text-[#111111]">ፎሊሾ</span>
             <span className="text-sm font-bold bg-[#FFD400] text-[#111111] px-2 py-0.5 rounded-md">
@@ -1583,26 +1590,37 @@ export default function App() {
       <div className="min-h-dvh bg-[#FAFAFB] text-[#111111] flex flex-col">
         <header className="sticky top-0 z-30 h-[58px] md:h-[64px] bg-white/95 backdrop-blur-md border-b border-[#EFEFF2]">
           <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4">
-            <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
-              <span className="text-[22px] md:text-[24px] font-bold tracking-tight text-[#111111]">
+            <div className="inline-flex items-center gap-2 whitespace-nowrap shrink-0">
+              <img
+                src="/app-logo.png"
+                alt="Foliishsho logo"
+                className="w-8 h-8 md:w-9 md:h-9 rounded-xl object-cover shrink-0 shadow-xs"
+              />
+              <span className="text-[20px] md:text-[22px] font-bold tracking-tight text-[#111111] leading-none">
                 ፎሊሾ
               </span>
-              <span className="hidden sm:inline text-sm font-bold bg-[#FFD400] text-[#111111] px-1.5 py-0.5 rounded-md leading-none">
+              <span className="hidden sm:inline text-xs font-bold bg-[#FFD400] text-[#111111] px-1.5 py-0.5 rounded-md leading-none">
                 Foliishsho
               </span>
             </div>
-            <LanguageToggle />
+            <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallPrompt variant="button" />
+              <LanguageToggle />
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-md mx-auto px-4 py-8 md:py-12 flex flex-col justify-center">
+        <main className="flex-1 w-full max-w-md mx-auto px-4 py-6 md:py-10 flex flex-col justify-center gap-4">
           <AuthModal
             open
             embedded
             onClose={() => {}}
             onSuccess={handleAuthSuccess}
           />
+          <PWAInstallPrompt variant="card" />
         </main>
+
+        <OfflineIndicator />
 
         {toast ? (
           <div
@@ -1629,6 +1647,8 @@ export default function App() {
         />
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-14 space-y-5">
+          <PWAInstallPrompt variant="card" dismissible />
+
           {!isAdminUser ? (
             <div
               role="status"
@@ -1696,6 +1716,8 @@ export default function App() {
             {toast}
           </div>
         ) : null}
+
+        <OfflineIndicator />
 
         <AuthModal
           open={authModalOpen}
@@ -2083,6 +2105,8 @@ export default function App() {
                 </p>
               </div>
             </section>
+
+            <PWAInstallPrompt variant="card" dismissible />
           </div>
         ) : null}
 
@@ -2164,6 +2188,8 @@ export default function App() {
           {toast}
         </div>
       ) : null}
+
+      <OfflineIndicator />
 
       <AuthModal
         open={authModalOpen}

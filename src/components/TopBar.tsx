@@ -1,6 +1,7 @@
 import type { DriverTab } from '../types';
 import { LogIn, UserCheck } from 'lucide-react';
 import { LanguageToggle, useLanguage } from '../lib/i18n';
+import { PWAInstallPrompt } from './PWAInstallBanner';
 
 interface TopBarProps {
   activeTab: DriverTab;
@@ -37,12 +38,17 @@ export function TopBar({
         <button
           type="button"
           onClick={() => onSelectTab('stations')}
-          className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <span className="text-[22px] md:text-[24px] font-bold tracking-tight text-[#111111]">
+          <img
+            src="/app-logo.png"
+            alt="Foliishsho logo"
+            className="w-8 h-8 md:w-9 md:h-9 rounded-xl object-cover shrink-0 shadow-xs"
+          />
+          <span className="text-[20px] md:text-[22px] font-bold tracking-tight text-[#111111] leading-none">
             ፎሊሾ
           </span>
-          <span className="hidden sm:inline text-sm font-bold text-[#111111] bg-[#FFD400] px-1.5 py-0.5 rounded-md leading-none">
+          <span className="hidden sm:inline text-xs font-bold text-[#111111] bg-[#FFD400] px-1.5 py-0.5 rounded-md leading-none">
             Foliishsho
           </span>
         </button>
@@ -82,8 +88,9 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: Language + account */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Install App + Language + account */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <PWAInstallPrompt variant="button" />
           <LanguageToggle />
 
           {isSignedIn ? (

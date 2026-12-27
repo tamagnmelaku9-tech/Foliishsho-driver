@@ -9,6 +9,7 @@ import { FIELD_LIMITS, VALIDATION_PATTERNS } from '../types';
 import { sanitizePlateKey } from '../data/hawassaStations';
 import { getEatDateKey } from '../lib/eatTime';
 import { ALL_VEHICLE_TYPES, getVehicleTypeLabel, useLanguage } from '../lib/i18n';
+import { PWAInstallPrompt } from './PWAInstallBanner';
 import {
   Check,
   Car,
@@ -162,6 +163,10 @@ export function ProfileView({
       <div className="grid lg:grid-cols-12 gap-5 items-start">
         {/* Left: Grouped soft-gray profile & account blocks */}
         <div className="lg:col-span-5 space-y-5">
+          <section className="bg-[#F4F4F5] rounded-[28px] overflow-hidden">
+            <PWAInstallPrompt variant="menu-row" />
+          </section>
+
           <section className="bg-[#F4F4F5] rounded-[28px] p-6 space-y-4">
             <h2 className="text-base font-bold text-[#111111]">
               {t('Driver Details', 'የሾፌር መረጃ')}

@@ -169,11 +169,25 @@ export function AuthModal({ open, embedded = false, onClose, onSuccess }: AuthMo
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           {embedded ? (
-            <div className="inline-flex items-center gap-2 mb-1">
-              <span className="text-2xl font-bold tracking-tight text-[#111111]">ፎሊሾ</span>
-              <span className="text-xs font-bold bg-[#FFD400] text-[#111111] px-2 py-0.5 rounded-md">
-                Hawassa
-              </span>
+            <div className="inline-flex items-center gap-2.5 mb-1.5">
+              <img
+                src="/app-logo.png"
+                alt="Foliishsho app logo"
+                className="w-11 h-11 rounded-2xl object-cover shrink-0 shadow-xs"
+              />
+              <div className="flex flex-col">
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="text-2xl font-bold tracking-tight text-[#111111] leading-none">
+                    ፎሊሾ
+                  </span>
+                  <span className="text-[11px] font-bold bg-[#FFD400] text-[#111111] px-1.5 py-0.5 rounded-md leading-none">
+                    Hawassa
+                  </span>
+                </div>
+                <span className="text-[11px] font-medium text-[#7A7E87] mt-0.5">
+                  Foliishsho Fuel Queue
+                </span>
+              </div>
             </div>
           ) : null}
           <h2 id="auth-modal-title" className="text-xl font-bold text-[#111111]">

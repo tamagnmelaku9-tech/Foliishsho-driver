@@ -1,8 +1,16 @@
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LanguageProvider } from './lib/i18n.tsx';
 import './index.css';
+
+// Register service worker for PWA installability and automatic updates
+try {
+  registerSW({ immediate: true });
+} catch {
+  // Ignore registration failures in restricted sandboxed contexts
+}
 
 const rootEl = document.getElementById('root');
 
