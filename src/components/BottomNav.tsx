@@ -49,7 +49,7 @@ export function BottomNav({ activeTab, onSelectTab, hasActiveTicket }: BottomNav
                 />
                 {id === 'token' && hasActiveTicket && !isActive ? (
                   <span
-                    aria-label={t('Active turn', 'ያለ ተራ')}
+                    aria-label={t('Active turn', 'ንቁ ተራ')}
                     className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-[#FFD400] ring-2 ring-white"
                   />
                 ) : null}

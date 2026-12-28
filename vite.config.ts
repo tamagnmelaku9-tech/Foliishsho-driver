@@ -27,7 +27,7 @@ export default defineConfig(() => {
           description:
             'Real-time Hawassa fuel station queue and daily refill quota app for drivers and coordinators.',
           theme_color: '#FFD400',
-          background_color: '#FFFFFF',
+          background_color: '#FFD400',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',

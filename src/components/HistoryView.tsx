@@ -51,7 +51,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
       case 'called':
         return t('Called', 'ተጠርቷል');
       case 'checked_in':
-        return t('Checked In', 'ገብቷል');
+        return t('Checked In', 'ደርሷል');
       case 'completed':
         return t('Completed', 'ተጠናቋል');
       case 'cancelled':
@@ -70,8 +70,8 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
           </h1>
           <p className="text-sm text-[#5C5F66]">
             {t(
-              `${refillLogs.length} completed refills · `,
-              `${refillLogs.length} የተጠናቀቁ መሙላቶች · `,
+              `${refillLogs.length} ${refillLogs.length === 1 ? 'completed refill' : 'completed refills'} · `,
+              `${refillLogs.length} የተጠናቀቁ ሙሌቶች · `,
             )}
             <span className="font-mono font-bold text-[#111111] tabular-nums">{totalLiters} L</span>{' '}
             {t('recorded', 'ተመዝግቧል')}
@@ -89,7 +89,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
                   : 'text-[#5C5F66] hover:text-[#111111]'
               }`}
             >
-              {t('Completed Refills', 'የተጠናቀቁ መሙላቶች')}
+              {t('Completed Refills', 'የተጠናቀቁ ሙሌቶች')}
             </button>
             <button
               type="button"
@@ -124,7 +124,7 @@ export function HistoryView({ refillLogs, tickets }: HistoryViewProps) {
         {section === 'refills' ? (
           filteredRefills.length === 0 ? (
             <p className="p-10 text-sm text-[#5C5F66] text-center">
-              {t('No completed refills match your search.', 'ከፍለጋዎ ጋር የሚዛመድ የተጠናቀቀ መሙላት የለም።')}
+              {t('No completed refills match your search.', 'ከፍለጋዎ ጋር የሚዛመድ የተጠናቀቀ ሙሌት የለም።')}
             </p>
           ) : (
             <div className="overflow-x-auto">

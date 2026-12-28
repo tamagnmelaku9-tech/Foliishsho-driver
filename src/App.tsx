@@ -71,6 +71,7 @@ import { ProfileView } from './components/ProfileView';
 import { AuthModal } from './components/AuthModal';
 import { PWAInstallPrompt } from './components/PWAInstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { SplashScreen } from './components/SplashScreen';
 
 const LOCAL_STORAGE_KEY = 'fawlesho_shared_state_v2';
 const SYNC_CHANNEL_NAME = 'fawlesho_sync_v1';
@@ -701,6 +702,37 @@ export default function App() {
     return estFromTicket;
   }, [activeTicket, stations, tickets, todayEat, now]);
 
+  const activeCarsAhead = useMemo(() => {
+    if (!activeTicket) return null;
+    if (
+      activeTicket.status === 'called' ||
+      activeTicket.status === 'checked_in' ||
+      activeTicket.status === 'refueling' ||
+      activeTicket.status === 'completed'
+    ) {
+      return 0;
+    }
+    const st = stations.find((s) => s.id === activeTicket.stationId);
+    if (st && st.nowServingToken === activeTicket.tokenCode) {
+      return 0;
+    }
+    const earlierTickets = tickets.filter(
+      (tk) =>
+        tk.stationId === activeTicket.stationId &&
+        tk.dateKey === todayEat &&
+        (tk.status === 'queued' || tk.status === 'called' || tk.status === 'checked_in') &&
+        tk.position < activeTicket.position,
+    ).length;
+    if (earlierTickets > 0) {
+      return earlierTickets;
+    }
+    const byPosition = Math.max(0, activeTicket.position - 1);
+    if (st && st.waitingCount >= 0) {
+      return Math.min(byPosition, st.waitingCount);
+    }
+    return byPosition;
+  }, [activeTicket, stations, tickets, todayEat]);
+
   const handleEnableNotifications = useCallback(async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       showToast(t('Notifications are not supported in this browser.', 'ይህ ብራውዘር ማሳወቂያ አይደግፍም።'));
@@ -731,13 +763,16 @@ export default function App() {
     if (notified10MinRef.current.has(alertKey)) return;
     notified10MinRef.current.add(alertKey);
 
+    const ahead = activeCarsAhead ?? Math.max(0, activeTicket.position - 1);
     const title =
       activeTicket.status === 'called'
-        ? t('Your turn is called!', 'ተራዎ ተጠርቷል!')
-        : t(
-            `About ${activeRemainingMinutes} min left`,
-            `ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል`,
-          );
+        ? t('Your turn has been called!', 'ተራዎ ተጠርቷል!')
+        : ahead === 0
+          ? t('You are next in line!', 'ቀጣዩ እርስዎ ነዎት!')
+          : t(
+              `${ahead} ${ahead === 1 ? 'vehicle' : 'vehicles'} ahead · ~${activeRemainingMinutes} min left`,
+              `ከእርስዎ ፊት ${ahead} ${ahead === 1 ? 'ተሽከርካሪ' : 'ተሽከርካሪዎች'} · ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል`,
+            );
     const body = t(
       `Token #${activeTicket.tokenCode} at ${activeTicket.stationName}. Please head to the station.`,
       `ቶከን #${activeTicket.tokenCode} በ${activeTicket.stationName}። እባክዎ ወደ ማደያው ይቅረቡ።`,
@@ -760,7 +795,7 @@ export default function App() {
         // Notification blocked in restricted iframe
       }
     }
-  }, [activeTicket, activeRemainingMinutes, showToast, t]);
+  }, [activeTicket, activeRemainingMinutes, activeCarsAhead, showToast, t]);
 
   const activeStation = useMemo(
     () => stations.find((s) => s.id === activeStationId) || null,
@@ -841,9 +876,19 @@ export default function App() {
   const handleAuthSuccess = (nextUser: User, isNewAccount: boolean) => {
     setUser(nextUser);
     if (isNewAccount && !nextUser.emailVerified) {
-      showToast('Account created. Verify your email from your inbox.');
+      showToast(
+        t(
+          'Account created. Please check your inbox to verify your email.',
+          'መለያ ተፈጥሯል። እባክዎ ኢሜይልዎን ለማረጋገጥ የገቢ መልዕክትዎን ይመልከቱ።',
+        ),
+      );
     } else {
-      showToast(`Signed in as ${nextUser.displayName || nextUser.email || 'user'}.`);
+      showToast(
+        t(
+          `Signed in as ${nextUser.displayName || nextUser.email || 'driver'}.`,
+          `እንደ ${nextUser.displayName || nextUser.email || 'አሽከርካሪ'} ገብተዋል።`,
+        ),
+      );
     }
   };
 
@@ -1578,32 +1623,16 @@ export default function App() {
     showToast(`Override saved. ${quota.plateNumber} reset to 1/1 eligible.`);
   };
 
-  // --- Wait for initial auth check before showing sign-in or portal ---
+  // --- Wait for initial auth check with RIDE-inspired yellow splash screen ---
   if (!authChecked) {
-    return (
-      <div className="min-h-dvh bg-white text-[#111111] flex flex-col items-center justify-center px-6">
-        <div className="text-center space-y-3">
-          <img
-            src="/app-logo.png"
-            alt="Foliishsho logo"
-            className="w-16 h-16 rounded-2xl mx-auto shadow-md object-cover"
-          />
-          <div className="inline-flex items-center gap-2">
-            <span className="text-3xl font-bold tracking-tight text-[#111111]">ፎሊሾ</span>
-            <span className="text-sm font-bold bg-[#FFD400] text-[#111111] px-2 py-0.5 rounded-md">
-              Foliishsho
-            </span>
-          </div>
-          <p className="text-xs font-medium text-[#7A7E87]">{t('Loading...', 'በመጫን ላይ...')}</p>
-        </div>
-      </div>
-    );
+    return <SplashScreen ready={false} />;
   }
 
   // --- First Screen: Mandatory Sign In / Sign Up (no role selector) ---
   if (!user) {
     return (
       <div className="min-h-dvh bg-[#FAFAFB] text-[#111111] flex flex-col">
+        <SplashScreen ready />
         <header className="sticky top-0 z-30 h-[58px] md:h-[64px] bg-white/95 backdrop-blur-md border-b border-[#EFEFF2]">
           <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4">
             <div className="inline-flex items-center gap-2 whitespace-nowrap shrink-0">
@@ -1655,6 +1684,7 @@ export default function App() {
   if (isCoordinatorAccount) {
     return (
       <div className="min-h-dvh bg-white text-[#111111] flex flex-col">
+        <SplashScreen ready />
         <CoordinatorTopBar
           activeTab={coordinatorTab}
           onSelectTab={setCoordinatorTab}
@@ -1751,6 +1781,7 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-white text-[#111111] flex flex-col">
+      <SplashScreen ready />
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -1782,15 +1813,20 @@ export default function App() {
                 <p className="text-sm font-bold">
                   {activeTicket.status === 'called'
                     ? t('Your turn has been called!', 'ተራዎ ተጠርቷል!')
-                    : t(
-                        `10-min reminder: about ${activeRemainingMinutes} min left for #${activeTicket.tokenCode}`,
-                        `ማሳሰቢያ፡ ለቶከን #${activeTicket.tokenCode} ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል`,
-                      )}
+                    : (activeCarsAhead ?? 0) === 0
+                      ? t(
+                          'You are next in line — head to the station now!',
+                          'ቀጣዩ እርስዎ ነዎት — አሁኑኑ ወደ ማደያው ይቅረቡ!',
+                        )
+                      : t(
+                          `${activeCarsAhead} ${activeCarsAhead === 1 ? 'vehicle' : 'vehicles'} ahead · ~${activeRemainingMinutes} min left (#${activeTicket.tokenCode})`,
+                          `ከእርስዎ ፊት ${activeCarsAhead} ${activeCarsAhead === 1 ? 'ተሽከርካሪ' : 'ተሽከርካሪዎች'} · ወደ ${activeRemainingMinutes} ደቂቃ ቀርቷል (#${activeTicket.tokenCode})`,
+                        )}
                 </p>
                 <p className="text-xs text-[#111111]/80">
                   {t(
-                    `Tap to open your pass at ${activeTicket.stationName}.`,
-                    `ቶከንዎን ለመክፈት እዚህ ይጫኑ — ${activeTicket.stationName}።`,
+                    `Tap to view your pass at ${activeTicket.stationName}.`,
+                    `ቶከንዎን ለማየት እዚህ ይጫኑ — ${activeTicket.stationName}።`,
                   )}
                 </p>
               </div>
@@ -1894,9 +1930,9 @@ export default function App() {
                       : t('Fastest Turn', 'ፈጣን ተራ')}
                     <span className="text-[#7A7E87] font-medium text-xs md:text-sm ml-1.5 tabular-nums">
                       {activeTicket
-                        ? `· #${activeTicket.tokenCode}`
+                        ? `· ${(activeCarsAhead ?? 0) === 0 ? t('Next', 'ቀጣይ') : t(`${activeCarsAhead} ahead`, `${activeCarsAhead} ከፊትዎ`)}`
                         : fastestWait !== null
-                          ? `· ${t(`from ${fastestWait} min`, `ከ${fastestWait} ደቂቃ`)}`
+                          ? `· ${t(`~${fastestWait} min`, `~${fastestWait} ደቂቃ`)}`
                           : ''}
                     </span>
                   </p>
@@ -2082,10 +2118,12 @@ export default function App() {
                           ) : (
                             <>
                               <p className="text-[14px] font-bold text-[#111111] tabular-nums leading-tight">
-                                {estWait} {t('min', 'ደቂቃ')}
+                                {st.waitingCount === 0
+                                  ? t('No wait', 'ተራ የለም')
+                                  : `~${estWait} ${t('min', 'ደቂቃ')}`}
                               </p>
                               <p className="text-[11px] text-[#7A7E87] tabular-nums mt-0.5">
-                                {st.waitingCount} {t('cars', 'መኪና')}
+                                {st.waitingCount} {t('ahead', 'ከፊት')}
                               </p>
                             </>
                           )}
@@ -2115,8 +2153,8 @@ export default function App() {
                 </h3>
                 <p className="text-xs md:text-sm font-medium text-[#111111]/85 leading-snug">
                   {t(
-                    '1 refill per vehicle each day across all 15 Hawassa stations.',
-                    'በ15ቱ የሀዋሳ ማደያዎች በቀን 1 ጊዜ ቤንዚን ብቻ።',
+                    '1 refill per vehicle per day across all 15 Hawassa stations.',
+                    'በሁሉም 15 የሀዋሳ ማደያዎች ለአንድ ተሽከርካሪ በቀን 1 ጊዜ ብቻ።',
                   )}
                 </p>
               </div>
@@ -2130,6 +2168,7 @@ export default function App() {
           <TokenPassView
             activeTicket={activeTicket}
             remainingMinutes={activeRemainingMinutes}
+            carsAhead={activeCarsAhead}
             stations={stations}
             quota={activeQuotaForVehicle}
             notifPermission={notifPermission}
@@ -2170,7 +2209,7 @@ export default function App() {
       <footer className="hidden md:block border-t border-[#EFEFF2] bg-white">
         <div className="max-w-6xl mx-auto px-8 py-5 flex items-center justify-between text-xs text-[#7A7E87]">
           <span>ፎሊሾ (Foliishsho) · Hawassa Fuel Queue</span>
-          <span>1 refill per driver per day · Resets 00:00 EAT</span>
+          <span>1 refill per vehicle per day · Resets at midnight (EAT)</span>
         </div>
       </footer>
 

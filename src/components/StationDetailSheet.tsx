@@ -258,7 +258,7 @@ export function StationDetailSheet({
             <div className="flex items-center gap-2 text-xs font-bold text-[#111111]">
               <Car className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
-                {t('Wanted vehicle types:', 'የሚፈለጉ ተሽከርካሪዎች፡')} {allowedText}
+                {t('Accepted vehicle types:', 'የሚፈቀዱ ተሽከርካሪዎች፡')} {allowedText}
               </span>
             </div>
             {station.vehicleAnnouncement ? (
@@ -271,7 +271,7 @@ export function StationDetailSheet({
           {/* Live queue snapshot strip */}
           <div className="grid grid-cols-3 gap-3 py-3.5 border-y border-[#ECECEE]">
             <div>
-              <p className="text-xs text-[#7A7E87]">{t('Waiting', 'በተራ')}</p>
+              <p className="text-xs text-[#7A7E87]">{t('Ahead of You', 'ከፊትዎ ያሉ')}</p>
               <p className="text-xl font-bold text-[#111111] tabular-nums mt-0.5">
                 {station.waitingCount}
               </p>
@@ -309,7 +309,7 @@ export function StationDetailSheet({
                   htmlFor="sheet-vehicle-select"
                   className="block text-xs font-semibold text-[#5C5F66]"
                 >
-                  {t('Select vehicle plate', 'የተሽከርካሪ ሰሌዳ ይምረጡ')}
+                  {t('Select vehicle plate', 'የተሽከርካሪ ታርጋ ይምረጡ')}
                 </label>
                 <select
                   id="sheet-vehicle-select"
@@ -416,13 +416,13 @@ export function StationDetailSheet({
                 ? t('Issuing digital token...', 'ዲጂታል ቶከን እየወጣ ነው...')
                 : canJoin
                   ? t(
-                      `Join Queue · Est. ${estWait === 0 ? '<5' : estWait} min`,
-                      `ተራ ይያዙ · ግምታዊ ${estWait === 0 ? '<5' : estWait} ደቂቃ`,
+                      `Join Queue · ${station.waitingCount} ahead (~${estWait === 0 ? '<5' : estWait} min)`,
+                      `ተራ ይያዙ · ከፊትዎ ${station.waitingCount} መኪና (~${estWait === 0 ? '<5' : estWait} ደቂቃ)`,
                     )
                   : isQuotaLocked
-                    ? t('Daily Quota Locked (0/1 Remaining)', 'የቀን ኮታ ተቆልፏል (0/1)')
+                    ? t('Daily Quota Locked (0/1 Remaining)', 'የቀን ኮታ ተቆልፏል (0/1 ቀሪ)')
                     : !vehicleAllowed
-                      ? t('Vehicle Type Not Accepted', 'ይህ ተሽከርካሪ አይፈቀድም')
+                      ? t('Vehicle Type Not Accepted', 'ይህ የተሽከርካሪ አይነት አይፈቀድም')
                       : t('Queue Unavailable', 'ተራ አይገኝም')}
             </button>
           )}

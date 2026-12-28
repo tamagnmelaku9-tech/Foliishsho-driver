@@ -5,15 +5,19 @@ import { useLanguage } from '../lib/i18n';
 import {
   Bell,
   BellRing,
+  Car,
   CheckCircle2,
+  Fuel,
   MapPin,
   Ticket,
   Trash2,
+  Users,
 } from 'lucide-react';
 
 interface TokenPassViewProps {
   activeTicket: QueueTicket | null;
   remainingMinutes: number | null;
+  carsAhead: number | null;
   stations: FuelStation[];
   quota: DailyQuotaRecord | null;
   notifPermission: 'default' | 'granted' | 'denied' | 'unsupported';
@@ -26,6 +30,7 @@ interface TokenPassViewProps {
 export function TokenPassView({
   activeTicket,
   remainingMinutes,
+  carsAhead,
   stations,
   quota,
   notifPermission,
@@ -43,7 +48,7 @@ export function TokenPassView({
       key: 'queued',
       label: t('Queued', 'በተራ ላይ'),
       desc: t(
-        'Your place is reserved in today’s Hawassa queue.',
+        "Your place is reserved in today's Hawassa queue.",
         'በዛሬው የሀዋሳ ተራ ቦታዎ ተይዟል።',
       ),
     },
@@ -51,32 +56,32 @@ export function TokenPassView({
       key: 'called',
       label: t('Called', 'ተጠርቷል'),
       desc: t(
-        'Proceed to the station forecourt entrance.',
-        'ወደ ማደያው መግቢያ ይቅረቡ።',
+        'Please proceed to the station entrance.',
+        'እባክዎ ወደ ማደያው መግቢያ ይቅረቡ።',
       ),
     },
     {
       key: 'checked_in',
       label: t('Checked In', 'ደርሷል'),
       desc: t(
-        'Confirmed present and waiting for pump bay.',
-        'መገኘትዎ ተረጋግጧል፣ ፓምፕ ይጠብቁ።',
+        'Confirmed present and waiting for the pump.',
+        'መገኘትዎ ተረጋግጧል፤ ፓምፕ እየጠበቁ ነው።',
       ),
     },
     {
       key: 'refueling',
       label: t('Refueling', 'በመሙላት ላይ'),
       desc: t(
-        'Station coordinator dispenses benzine.',
-        'የማደያው አስተባባሪ ቤንዚን እየሞላ ነው።',
+        'The coordinator is dispensing your benzine.',
+        'አስተባባሪው ቤንዚን እየሞላልዎት ነው።',
       ),
     },
     {
       key: 'completed',
       label: t('Completed', 'ተጠናቋል'),
       desc: t(
-        'Completing refill locks today’s 1/1 quota until next day.',
-        'ሙሌቱ ሲጠናቀቅ የዛሬው 1/1 ኮታ ይቆለፋል።',
+        "Completing your refill locks today's 1/1 quota until midnight.",
+        'ሙሌቱ ሲጠናቀቅ የዛሬው 1/1 ኮታ እስከ እኩለ ሌሊት ይቆለፋል።',
       ),
     },
   ];
@@ -103,12 +108,12 @@ export function TokenPassView({
           <p className="text-sm text-[#5C5F66] leading-relaxed max-w-sm mx-auto">
             {isLocked
               ? t(
-                  "Today's benzine refill quota is completed and locked for today.",
-                  'የዛሬው የቤንዚን ኮታ ተጠናቋል እና ተቆልፏል።',
+                  "Today's benzine refill quota has been used and is locked until midnight.",
+                  'የዛሬው የቤንዚን ኮታ ተጠናቋል፤ እስከ እኩለ ሌሊት ድረስ ተቆልፏል።',
                 )
               : t(
-                  'Pick an open Hawassa station with benzine available to reserve your digital queue token.',
-                  'ቤንዚን ያለበት ክፍት የሀዋሳ ማደያ መርጠው የዲጂታል ቶከንዎን ይያዙ።',
+                  'Choose an open Hawassa station with benzine available to reserve your digital queue token.',
+                  'ቤንዚን ያለበት ክፍት የሀዋሳ ማደያ መርጠው የዲጂታል ተራ ቶከንዎን ይያዙ።',
                 )}
           </p>
         </div>
@@ -128,9 +133,31 @@ export function TokenPassView({
   const canCheckIn = activeTicket.status === 'queued' || activeTicket.status === 'called';
   const displayWait =
     remainingMinutes !== null ? remainingMinutes : activeTicket.estimatedWaitMinutes;
+  const aheadCount =
+    carsAhead !== null
+      ? Math.max(0, carsAhead)
+      : Math.max(0, activeTicket.position - 1);
+  const isNext = aheadCount === 0 || activeTicket.status === 'called';
   const isWithin10Min =
     (activeTicket.status === 'queued' && displayWait <= 10) ||
-    activeTicket.status === 'called';
+    activeTicket.status === 'called' ||
+    isNext;
+
+  const aheadHeadline =
+    activeTicket.status === 'refueling'
+      ? t('You are refueling now', 'አሁን እየሞሉ ነው')
+      : isNext
+        ? t('You are next!', 'ቀጣዩ እርስዎ ነዎት!')
+        : aheadCount === 1
+          ? t('1 vehicle ahead of you', 'ከእርስዎ ፊት 1 ተሽከርካሪ አለ')
+          : t(
+              `${aheadCount} vehicles ahead of you`,
+              `ከእርስዎ ፊት ${aheadCount} ተሽከርካሪዎች አሉ`,
+            );
+
+  // Show up to 6 waiting car icons visually ahead of the driver so anyone can understand instantly
+  const visualAheadIcons = Math.min(aheadCount, 6);
+  const extraAhead = Math.max(0, aheadCount - visualAheadIcons);
 
   const handleCheckIn = async () => {
     setBusy(true);
@@ -153,7 +180,7 @@ export function TokenPassView({
 
   return (
     <div className="space-y-5">
-      {/* Prominent 10-minute alert banner when turn is near */}
+      {/* Prominent alert banner when turn is near */}
       {isWithin10Min ? (
         <div
           role="alert"
@@ -164,10 +191,15 @@ export function TokenPassView({
             <p className="text-sm font-bold">
               {activeTicket.status === 'called'
                 ? t('Your turn has been called!', 'ተራዎ ተጠርቷል!')
-                : t(
-                    `About ${displayWait} min left — head to the station now`,
-                    `ወደ ${displayWait} ደቂቃ ገደማ ቀርቷል — ወደ ማደያው ይቅረቡ`,
-                  )}
+                : aheadCount === 0
+                  ? t(
+                      'You are next in line — head to the pump now!',
+                      'ቀጣዩ እርስዎ ነዎት — አሁኑኑ ወደ ማደያው ይቅረቡ!',
+                    )
+                  : t(
+                      `${aheadCount} ${aheadCount === 1 ? 'vehicle' : 'vehicles'} ahead · ~${displayWait} min left`,
+                      `ከእርስዎ ፊት ${aheadCount} ${aheadCount === 1 ? 'ተሽከርካሪ' : 'ተሽከርካሪዎች'} · ወደ ${displayWait} ደቂቃ ቀርቷል`,
+                    )}
             </p>
             <p className="text-xs text-[#111111]/80">
               {t(
@@ -194,7 +226,7 @@ export function TokenPassView({
               <h1 className="text-4xl md:text-5xl font-mono font-bold text-[#111111] tabular-nums tracking-tight">
                 #{activeTicket.tokenCode}
               </h1>
-              <p className="text-sm font-semibold text-[#111111]/80">
+              <p className="text-sm font-semibold text-[#111111]/85">
                 {activeTicket.stationName}
               </p>
             </div>
@@ -204,7 +236,7 @@ export function TokenPassView({
                 viewBox="0 0 21 21"
                 className="w-24 h-24 md:w-28 md:h-28 block"
                 role="img"
-                aria-label={`Verification matrix for token ${activeTicket.tokenCode}`}
+                aria-label={`Verification QR matrix for token ${activeTicket.tokenCode}`}
               >
                 <rect width="21" height="21" fill="#FFFFFF" />
                 {matrix.map((row, r) =>
@@ -218,18 +250,75 @@ export function TokenPassView({
             </div>
           </div>
 
+          {/* Live Visual "Vehicles Ahead of You" Tracker */}
+          <div className="bg-[#111111] text-white px-5 md:px-6 py-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-[#FFD400] text-[#111111] flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" strokeWidth={2.4} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-white/65">
+                    {t('Live queue position', 'አሁን ያለው የተራ ሁኔታ')}
+                  </p>
+                  <p className="text-base md:text-lg font-bold text-white leading-tight truncate">
+                    {aheadHeadline}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-2xl font-mono font-bold text-[#FFD400] tabular-nums leading-none">
+                  {aheadCount}
+                </p>
+                <p className="text-[11px] text-white/65 mt-0.5">
+                  {t('ahead', 'ከፊትዎ')}
+                </p>
+              </div>
+            </div>
+
+            {/* Visual line from Pump -> Cars ahead -> You */}
+            <div className="flex items-center gap-2 pt-1 overflow-x-auto">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/12 text-white text-[11px] font-bold shrink-0">
+                <Fuel className="w-3.5 h-3.5 text-[#FFD400]" aria-hidden="true" />
+                {t('Pump', 'ፓምፕ')}
+              </span>
+              <span className="h-0.5 flex-1 min-w-[12px] bg-white/20" aria-hidden="true" />
+              {Array.from({ length: visualAheadIcons }).map((_, idx) => (
+                <span
+                  key={idx}
+                  title={t('Vehicle ahead of you', 'ከእርስዎ ፊት ያለ ተሽከርካሪ')}
+                  className="w-7 h-7 rounded-lg bg-white/14 text-white/85 flex items-center justify-center shrink-0"
+                >
+                  <Car className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              ))}
+              {extraAhead > 0 ? (
+                <span className="px-2 py-1 rounded-lg bg-white/14 text-[11px] font-mono font-bold text-white/90 shrink-0 tabular-nums">
+                  +{extraAhead}
+                </span>
+              ) : null}
+              <span className="h-0.5 flex-1 min-w-[12px] bg-[#FFD400]/60" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFD400] text-[#111111] text-[11px] font-bold shrink-0">
+                <Car className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
+                {t('You', 'እርስዎ')}
+              </span>
+            </div>
+          </div>
+
           {/* Key token figures */}
           <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E4E4E8] border-b border-[#E4E4E8] bg-white">
             <div className="p-4 md:p-5">
-              <p className="text-xs text-[#7A7E87]">{t('Plate', 'ሰሌዳ')}</p>
+              <p className="text-xs text-[#7A7E87]">{t('Plate', 'ታርጋ')}</p>
               <p className="text-sm font-mono font-bold text-[#111111] mt-1 tabular-nums">
                 {activeTicket.plateNumber}
               </p>
             </div>
             <div className="p-4 md:p-5">
-              <p className="text-xs text-[#7A7E87]">{t('Position', 'ቦታ')}</p>
+              <p className="text-xs text-[#7A7E87]">{t('Ahead of You', 'ከፊትዎ ያሉ')}</p>
               <p className="text-sm font-mono font-bold text-[#111111] mt-1 tabular-nums">
-                #{activeTicket.position}
+                {aheadCount === 0
+                  ? t('Next', 'ቀጣይ')
+                  : `${aheadCount} ${t('cars', 'መኪና')}`}
               </p>
             </div>
             <div className="p-4 md:p-5">
@@ -239,7 +328,7 @@ export function TokenPassView({
                   isWithin10Min ? 'text-[#B45309]' : 'text-[#111111]'
                 }`}
               >
-                {displayWait} {t('min', 'ደቂቃ')}
+                ~{displayWait} {t('min', 'ደቂቃ')}
               </p>
             </div>
             <div className="p-4 md:p-5">
@@ -279,7 +368,7 @@ export function TokenPassView({
                   className="inline-flex items-center gap-1.5 text-[#111111] font-bold underline cursor-pointer"
                 >
                   <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-                  {t('Enable 10-min alert', 'የ10 ደቂቃ ማሳወቂያ አብራ')}
+                  {t('Enable 10-min alert', 'የ10 ደቂቃ ማሳወቂያ ያብሩ')}
                 </button>
               ) : null}
             </div>
@@ -295,12 +384,12 @@ export function TokenPassView({
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   {busy
                     ? t('Updating...', 'በማዘመን ላይ...')
-                    : t('Check In at Station', 'በማደያው ደርሻለሁ')}
+                    : t('I Have Arrived', 'በማደያው ደርሻለሁ')}
                 </button>
               ) : (
                 <div className="flex-1 inline-flex items-center justify-center gap-2 min-h-[52px] px-5 rounded-2xl bg-white text-sm font-bold text-[#16A34A]">
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  {t('Checked in at station', 'በማደያው ተረጋግጧል')}
+                  {t('Checked in at station', 'በማደያው መገኘትዎ ተረጋግጧል')}
                 </div>
               )}
 
@@ -381,11 +470,11 @@ export function TokenPassView({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="cancel-token-title" className="text-lg font-bold text-[#111111]">
-              {t('Cancel queue turn?', 'ተራዎን ይሰርዙ?')}
+              {t('Cancel your turn?', 'ተራዎን ይሰርዙ?')}
             </h3>
             <p className="text-sm text-[#5C5F66] leading-relaxed">
               {t(
-                `Token #${activeTicket.tokenCode} will be released immediately. Your daily 1/1 quota remains eligible if you have not refueled today.`,
+                `Token #${activeTicket.tokenCode} will be released immediately. Your daily 1/1 quota stays available if you have not refueled today.`,
                 `ቶከን #${activeTicket.tokenCode} ወዲያውኑ ይሰረዛል። ዛሬ ቤንዚን ካልሞሉ የቀኑ 1/1 ኮታዎ አይጠፋም።`,
               )}
             </p>

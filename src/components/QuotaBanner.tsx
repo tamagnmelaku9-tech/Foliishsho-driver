@@ -39,8 +39,8 @@ export function QuotaBanner({
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-bold leading-tight text-[#111111]">
             {isLocked
-              ? t('Refill done today', 'ዛሬ ሞልተዋል')
-              : t('Ready for 1 refill today', 'ዛሬ 1 ጊዜ መሙላት ይችላሉ')}
+              ? t("Today's refill completed", 'የዛሬው ሙሌት ተጠናቋል')
+              : t('Eligible for 1 refill today', 'ዛሬ 1 ጊዜ መሙላት ይችላሉ')}
           </p>
           <p className="text-xs text-[#5C5F66] mt-0.5 truncate">
             {isLocked
@@ -48,7 +48,7 @@ export function QuotaBanner({
                   `Completed at ${quota?.stationName || 'a station'}`,
                   `በ${quota?.stationName || 'ማደያ'} ተሞልቷል`,
                 )
-              : t('1 refill per car per day', 'በቀን 1 ጊዜ ብቻ ለዚህ መኪና')}
+              : t('1 refill per vehicle per day', 'ለአንድ ተሽከርካሪ በቀን 1 ጊዜ ብቻ')}
           </p>
         </div>
       </div>
@@ -61,7 +61,7 @@ export function QuotaBanner({
         <div className="flex items-center gap-2 min-w-0">
           <Car className="w-4 h-4 text-[#111111] shrink-0" aria-hidden="true" />
           <span className="font-mono text-sm font-bold text-[#111111] tabular-nums whitespace-nowrap">
-            {vehicle ? vehicle.plateNumber : t('Add car', 'መኪና ጨምር')}
+            {vehicle ? vehicle.plateNumber : t('Add vehicle', 'ተሽከርካሪ ጨምር')}
           </span>
           {vehicle ? (
             <span className="text-xs text-[#7A7E87] truncate">

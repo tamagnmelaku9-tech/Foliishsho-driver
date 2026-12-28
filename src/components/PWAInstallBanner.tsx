@@ -242,7 +242,7 @@ export function PWAInstallPrompt({
         <button
           type="button"
           onClick={handleAction}
-          title={t('Download & Install App', 'አፕሊኬሽኑን አውርድ / ጫን')}
+          title={t('Download & Install App', 'አፕሊኬሽኑን ይጫኑ')}
           className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#FFD400] text-[#111111] text-xs font-bold hover:bg-[#F5C700] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -270,7 +270,7 @@ export function PWAInstallPrompt({
             />
             <div className="min-w-0">
               <p className="text-sm font-bold text-[#111111] truncate">
-                {t('Download & Install App', 'አፕሊኬሽኑን አውርድ / ጫን')}
+                {t('Download & Install App', 'አፕሊኬሽኑን ይጫኑ')}
               </p>
               <p className="text-xs text-[#7A7E87] truncate">
                 {t('Save Foliishsho to your phone home screen', 'ፎሊሾን በስልክዎ ላይ እንደ አፕ ያስቀምጡ')}
